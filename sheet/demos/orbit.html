@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera orbit, Elio cheat sheet</title>
+<!--
+  CAMERA ORBIT
+
+  What it shows: five project cards in a circle around you, like standing in the middle of a gallery.
+  The small map in the corner is the view from above.
+
+  How it works (plain CSS 3D, no library):
+  1. .view sets the perspective. .world holds the five cards with transform-style: preserve-3d.
+  2. Card i is turned by i times 72 degrees and pushed out by the radius:
+     rotateY(-i * 72deg) translateZ(-radius). A full turn divided by five projects is 72 degrees.
+  3. The camera is the world turned the other way: translateZ(perspective - pullBack) rotateY(angle).
+     The radius equals the perspective, so the card in front sits at its real size.
+  4. Between two projects the camera pulls back a little (pullBack peaks at the 36 degree corner),
+     so two cards can share the screen on the way round.
+  5. When you let go, a spring settles the camera square on the nearest card so the title is readable.
+  Wheel, drag, the arrow keys and the thumbnails all move one number: the aim angle.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  main { max-width: 1100px; margin: 0 auto; }
+  html.solo body { overflow: auto; min-height: 100vh; display: flex; align-items: center; padding: clamp(14px, 4vw, 48px) clamp(12px, 3vw, 32px); }
+  html.solo main { width: 100%; }
+  #stage { touch-action: pan-y; cursor: grab; outline: none; }
+  #stage.dragging { cursor: grabbing; }
+  #stage:focus-visible { box-shadow: inset 0 0 0 1px var(--gold); }
+  #bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  .view { position: absolute; inset: 0; perspective: var(--P); perspective-origin: 50% var(--cy, 45%); }
+  .world { position: absolute; left: 50%; top: var(--cy, 45%); width: 0; height: 0; transform-style: preserve-3d; }
+  .card { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); margin: calc(var(--ch) / -2) 0 0 calc(var(--cw) / -2);
+    border-radius: 10px; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    background: radial-gradient(120% 95% at 26% 38%, color-mix(in srgb, var(--pig) 74%, #fff 26%) 0%, var(--pig) 46%, color-mix(in srgb, var(--pig) 52%, #000) 100%);
+    box-shadow: 0 40px 90px -20px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(255, 255, 255, .08);
+    display: grid; grid-template-columns: 54% 46%; }
+  .card::before { content: ""; position: absolute; inset: 0; opacity: .3; mix-blend-mode: overlay; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .card::after { content: ""; position: absolute; inset: 0; background: #07080a; opacity: var(--shade, 0); pointer-events: none; }
+  .print { position: relative; display: grid; place-items: center; padding: 9% 6% 9% 9%; min-height: 0; }
+  .print::before { content: ""; position: absolute; inset: 14% 10%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 246, 232, .34), rgba(255, 246, 232, 0)); }
+  .print img { position: absolute; left: 9%; top: 9%; width: 82%; height: 82%; object-fit: contain; filter: drop-shadow(0 18px 16px rgba(0, 0, 0, .38)); }
+  .meta { align-self: end; padding: 0 9% 10% 4%; color: var(--ink); }
+  .meta > * { display: block; transition: opacity .6s var(--ease), transform .6s var(--ease); }
+  .num { font: 400 11px/1 var(--mono); letter-spacing: .14em; opacity: .75; margin-bottom: 14px; }
+  .card h3 { font-family: var(--disp); font-weight: 500; letter-spacing: -.045em; line-height: .95; font-size: calc(var(--cw) * .075); margin-bottom: 14px; }
+  .card h3 i { font-style: normal; color: var(--gold); }
+  .pig { font: 400 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+  .pig::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--pig); box-shadow: 0 0 0 1px rgba(255, 255, 255, .6); margin-right: 8px; vertical-align: -1px; }
+  .what { font: 400 13px/1.35 var(--text); opacity: .8; margin-top: 6px; }
+  /* while the camera moves, the words wait. They rise in once it settles. */
+  .card:not(.on) .meta > * { opacity: .25; transform: translateY(8px); }
+  .card.on .meta > :nth-child(2) { transition-delay: .06s; } .card.on .meta > :nth-child(3) { transition-delay: .12s; } .card.on .meta > :nth-child(4) { transition-delay: .18s; }
+
+  /* the view from above */
+  .above { position: absolute; top: 12px; right: 12px; width: 140px; padding: 10px 10px 8px; border-radius: 10px; z-index: 6; pointer-events: none;
+    background: rgba(17, 19, 21, .6); border: 1px solid var(--rule); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .above svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .above p { font: 400 9.5px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); display: flex; justify-content: space-between; margin-top: 4px; }
+  .above p b { color: var(--gold); font-weight: 400; }
+
+  /* thumbnails jump straight to a project */
+  .thumbs { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 6; padding: 6px; border-radius: 12px;
+    background: rgba(17, 19, 21, .55); border: 1px solid var(--rule); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .thumbs button { appearance: none; border: 0; background: transparent; color: var(--soft); display: flex; align-items: center; gap: 8px; padding: 4px 9px 4px 4px; border-radius: 8px; cursor: pointer;
+    font: 400 12px/1 var(--text); white-space: nowrap; transition: background .25s, color .25s; }
+  .thumbs button em { font-style: normal; }
+  .thumbs button:hover { color: var(--ink); background: rgba(235, 231, 222, .06); }
+  .thumbs button span.sw { width: 30px; height: 30px; border-radius: 6px; background: var(--pig); display: grid; place-items: center; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+  .thumbs button img { width: 26px; height: 26px; object-fit: contain; }
+  .thumbs button.on { color: var(--ink); background: rgba(235, 231, 222, .09); box-shadow: inset 0 -2px 0 var(--gold); }
+  .thumbs button:focus-visible { outline: 1px solid var(--gold); }
+  .hint { bottom: 76px; }
+
+  @media (max-width: 560px) {
+    #stage { --cy: 55%; }
+    .card { grid-template-columns: 1fr; grid-template-rows: 58% 42%; }
+    .print { padding: 10% 12% 2%; }
+    .meta { align-self: start; padding: 4% 9% 0; }
+    .num { margin-bottom: 8px; } .card h3 { font-size: calc(var(--cw) * .12); margin-bottom: 8px; } .what { display: none; }
+    .above { width: 92px; padding: 6px 6px 5px; top: 10px; right: 10px; }
+    .above p { font-size: 8.5px; } .above .long { display: none; }
+    .thumbs { gap: 3px; padding: 4px; bottom: 10px; }
+    .thumbs button { padding: 3px; } .thumbs button em { display: none; }
+    .hint { bottom: 64px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .meta > * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage" tabindex="0" aria-label="Five projects in a circle. Use the arrow keys to turn.">
+    <canvas id="bg"></canvas>
+    <div class="view" id="view"><div class="world" id="world"></div></div>
+    <div class="above" aria-hidden="true">
+      <svg viewBox="-60 -60 120 120" id="map">
+        <circle r="40" fill="none" stroke="rgba(235,231,222,.22)" stroke-width="1"/>
+        <g id="spokes" stroke="rgba(255,190,59,.55)" stroke-width=".8" stroke-dasharray="2 2.5"></g>
+        <path id="arc" fill="none" stroke="#ffbe3b" stroke-width="1"/>
+        <text id="arcLabel" fill="#ffbe3b" stroke="#16181b" stroke-width="3" paint-order="stroke" font-size="9" font-family="Syne Mono, monospace" text-anchor="middle">72°</text>
+        <g id="ticks"></g>
+        <g id="cam"><path id="wedge" fill="rgba(255,190,59,.12)" stroke="rgba(255,190,59,.9)" stroke-width=".9" stroke-linejoin="round"/><circle r="2.6" fill="#ffbe3b"/></g>
+      </svg>
+      <p><span><span class="long">From </span>above</span><b id="turn">0°</b></p>
+    </div>
+    <nav class="thumbs" id="thumbs" aria-label="Jump to a project"></nav>
+    <span class="tag tl">Five cards, 72° apart</span>
+    <span class="hint">Scroll, drag or use the arrow keys</span>
+  </div>
+  <div class="bar">
+    <button class="chip" id="prev" type="button">Prev</button>
+    <button class="chip" id="next" type="button">Next</button>
+    <button class="chip" id="pull" type="button" aria-pressed="true">Pull back at corners</button>
+    <span class="sep"></span>
+    <span class="read"><b id="idx">01</b> / 05 <span id="state">settled</span></span>
+  </div>
+</main>
+<script src="demo.js"></script>
+<script>
+(() => {
+  if (top === self) document.documentElement.classList.add('solo');
+  const WORKS = [
+    { name: 'Maison Verre', code: 'PO20', pname: 'Cadmium orange', hex: '#e2661c', img: 'print-verre', what: 'A glass shop' },
+    { name: 'Fieldnotes', code: 'PG7', pname: 'Phthalo green', hex: '#0e5e50', img: 'print-fieldnotes', what: 'A field journal' },
+    { name: 'Halden', code: 'PBk10', pname: 'Graphite', hex: '#4a4b4d', img: 'print-halden', what: 'A watchmaker' },
+    { name: 'Stillness Atlas', code: 'PBr7', pname: 'Burnt sienna', hex: '#8a3a1e', img: 'print-atlas', what: 'Paper relief maps' },
+    { name: 'Mistral', code: 'PB35', pname: 'Cerulean', hex: '#2a73b0', img: 'print-orbital', what: 'A wind installation' },
+  ];
+  const STEP = 72, MAX = STEP * (WORKS.length - 1);
+  const stage = document.getElementById('stage'), view = document.getElementById('view'), world = document.getElementById('world');
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  Demo.hint(stage.querySelector('.hint'), stage);
+
+  // ---- build the cards, the thumbnails and the map from the data ----
+  const cards = WORKS.map((w, i) => {
+    const el = document.createElement('article');
+    el.className = 'card'; el.style.setProperty('--pig', w.hex);
+    el.innerHTML = `<div class="print"><img src="../media/${w.img}.webp" alt="" draggable="false"></div>
+      <div class="meta"><span class="num">0${i + 1} / 05</span><h3>${w.name}<i>.</i></h3><span class="pig">${w.code} ${w.pname}</span><span class="what">${w.what}</span></div>`;
+    world.appendChild(el); return el;
+  });
+  const thumbs = WORKS.map((w, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.style.setProperty('--pig', w.hex); b.setAttribute('aria-label', w.name);
+    b.innerHTML = `<span class="sw"><img src="../media/${w.img}.webp" alt=""></span><em>${w.name}</em>`;
+    b.addEventListener('click', e => { e.stopPropagation(); go(i); });
+    b.addEventListener('pointerdown', e => e.stopPropagation());
+    document.getElementById('thumbs').appendChild(b); return b;
+  });
+  const NS = 'http://www.w3.org/2000/svg';
+  const polar = (deg, r) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * Math.PI / 180)];
+  WORKS.forEach((w, i) => {
+    const a = i * STEP, [x, y] = polar(a, 40), tx = Math.cos(a * Math.PI / 180), ty = Math.sin(a * Math.PI / 180);
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', x - tx * 9); l.setAttribute('y1', y - ty * 9); l.setAttribute('x2', x + tx * 9); l.setAttribute('y2', y + ty * 9);
+    l.setAttribute('stroke', w.hex); l.setAttribute('stroke-width', 4); l.setAttribute('stroke-linecap', 'round');
+    document.getElementById('ticks').appendChild(l);
+  });
+  // the 72 degree angle between the first two cards
+  {
+    const [x0, y0] = polar(0, 40), [x1, y1] = polar(STEP, 40), [a0, b0] = polar(8, 48), [a1, b1] = polar(STEP - 8, 48), [lx, ly] = polar(STEP / 2, 53);
+    document.getElementById('spokes').innerHTML = `<line x1="0" y1="0" x2="${x0}" y2="${y0}"/><line x1="0" y1="0" x2="${x1}" y2="${y1}"/>`;
+    document.getElementById('arc').setAttribute('d', `M${a0} ${b0} A48 48 0 0 1 ${a1} ${b1}`);
+    const t = document.getElementById('arcLabel'); t.setAttribute('x', lx + 2); t.setAttribute('y', ly + 3);
+  }
+  const cam = document.getElementById('cam'), wedge = document.getElementById('wedge');
+
+  // ---- sizes ----
+  let W = 0, H = 0, P = 800, R = 800, CW = 500, BMAX = 0, FOV = 30;
+  function resize() {
+    const r = stage.getBoundingClientRect(); W = r.width; H = r.height;
+    const phone = W < 560;
+    CW = phone ? Math.min(W * .62, H * .6 / 1.22) : Math.min(W * .5, H * .86 / .62);
+    const CH = phone ? CW * 1.22 : CW * .62;
+    P = phone ? W * .95 : W * .8;       // perspective in px
+    R = P;                              // radius equals perspective, so the front card is at real size
+    BMAX = R * (phone ? .62 : .5);      // how far the camera pulls back at a corner
+    FOV = Math.atan(W / 2 / P) * 180 / Math.PI;
+    stage.style.setProperty('--P', P + 'px'); stage.style.setProperty('--cw', CW + 'px'); stage.style.setProperty('--ch', CH + 'px');
+    cards.forEach((c, i) => { c.style.transform = `rotateY(${-i * STEP}deg) translateZ(${-R}px)`; });
+    fitBg();
+  }
+
+  // ---- motion: aim is where you asked to go, angle is where the camera is ----
+  let aim = 0, angle = 0, vel = 0, lastInput = -9, dragging = false, pull = true, now = 0;
+  const go = i => { aim = clamp(i, 0, WORKS.length - 1) * STEP; lastInput = -9; if (Demo.reduced) { angle = aim; vel = 0; } };
+  const nearest = a => clamp(Math.round(a / STEP), 0, WORKS.length - 1);
+
+  // wheel or trackpad: taken only while there is a card left in that direction
+  let wheelAcc = 0;
+  stage.addEventListener('wheel', e => {
+    const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const d = raw * (e.deltaMode === 1 ? 32 : 1);
+    if (!((d > 0 && aim < MAX) || (d < 0 && aim > 0))) return;
+    e.preventDefault();
+    if (Demo.reduced) { wheelAcc += d; if (Math.abs(wheelAcc) > 90) { go(nearest(aim) + Math.sign(wheelAcc)); wheelAcc = 0; } return; }
+    aim = clamp(aim + d * STEP / 380, 0, MAX); lastInput = now;
+  }, { passive: false });
+
+  // drag sideways to turn. A vertical swipe on a phone still scrolls the sheet.
+  let lastX = 0, flick = 0;
+  Demo.pointer(stage, (st, e) => {
+    if (!e) { if (dragging) release(); return; }
+    if (e.type === 'pointerdown' && e.button === 0) { dragging = true; flick = 0; lastX = st.x; stage.classList.add('dragging'); }
+    else if (e.type === 'pointermove' && dragging && st.down) {
+      const dx = st.x - lastX; lastX = st.x;
+      const k = STEP / (CW * 1.15);
+      let next = aim - dx * k;
+      if (next < 0 || next > MAX) next = aim - dx * k * .3;   // a little resistance past either end
+      aim = clamp(next, -24, MAX + 24); flick = flick * .6 + (-dx * k) * .4;
+      if (Demo.reduced) angle = aim;
+    } else if ((e.type === 'pointerup' || e.type === 'pointerleave') && dragging) release();
+  });
+  function release() {
+    dragging = false; stage.classList.remove('dragging');
+    const target = aim + flick * 6;
+    aim = nearest(target) * STEP;
+    if (Demo.reduced) angle = aim;
+    lastInput = -9;
+  }
+
+  addEventListener('keydown', e => {
+    const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (k) { go(nearest(aim) + k); e.preventDefault(); }
+    if (e.key === 'Home') go(0); if (e.key === 'End') go(WORKS.length - 1);
+  });
+  document.getElementById('prev').addEventListener('click', () => go(nearest(aim) - 1));
+  document.getElementById('next').addEventListener('click', () => go(nearest(aim) + 1));
+  const pullBtn = document.getElementById('pull');
+  pullBtn.addEventListener('click', () => { pull = !pull; pullBtn.setAttribute('aria-pressed', pull); });
+
+  // ---- background smoke and grain on a canvas behind the cards ----
+  const bg = document.getElementById('bg'), bx = bg.getContext('2d');
+  let BW = 0, BH = 0, BD = 1, grainPat = null;
+  const smoke = (() => {
+    const w = 240, h = 150, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+    let s = 17; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const lat = new Float32Array(4096); for (let i = 0; i < 4096; i++) lat[i] = r();
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = lat[(yi & 63) * 64 + (xi & 63)], b = lat[(yi & 63) * 64 + ((xi + 1) & 63)], c2 = lat[((yi + 1) & 63) * 64 + (xi & 63)], e = lat[((yi + 1) & 63) * 64 + ((xi + 1) & 63)];
+      return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + e) * u * v; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let n = 0, amp = .5, f = 1 / 30; const wx = x + 22 * vn(x / 50, y / 50), wy = y + 22 * vn(x / 50 + 9, y / 50 + 4);
+      for (let o = 0; o < 5; o++) { n += vn(wx * f + o * 7.1, wy * f - o * 3.3) * amp; amp *= .5; f *= 2; }
+      const a = Math.max(0, (n - .46) / .3), i = (y * w + x) * 4; d[i] = 232; d[i + 1] = 224; d[i + 2] = 210; d[i + 3] = Math.min(255, a * a * 220);
+    }
+    g.putImageData(im, 0, 0); return c;
+  })();
+  const grainTile = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'), im = g.createImageData(160, 160), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const r = Math.random();
+      if (r < .25) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 8 + Math.random() * 12; }
+      else if (r < .55) { d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = 16 + Math.random() * 26; } }
+    g.putImageData(im, 0, 0); return c;
+  })();
+  function fitBg() { const f = Demo.fit(bg); BW = f.w; BH = f.h; BD = bg.width / BW; grainPat = bx.createPattern(grainTile, 'repeat'); }
+  function drawBg(t, hue) {
+    bx.setTransform(BD, 0, 0, BD, 0, 0);
+    bx.fillStyle = '#111315'; bx.fillRect(0, 0, BW, BH);
+    // a soft pool of the current pigment on the floor
+    const g = bx.createRadialGradient(BW * .5, BH * .9, 0, BW * .5, BH * .9, BW * .6);
+    g.addColorStop(0, hue + '38'); g.addColorStop(1, hue + '00');
+    bx.fillStyle = g; bx.fillRect(0, 0, BW, BH);
+    bx.globalAlpha = .13;
+    bx.drawImage(smoke, -BW * .25 + Math.sin(t * .04) * BW * .08 - angle / MAX * BW * .1, -BH * .2 + Math.cos(t * .035) * BH * .06, BW * 1.5, BH * 1.4);
+    bx.globalAlpha = .6;
+    const gx = (Demo.reduced ? 0 : Math.random() * 160) | 0, gy = (Demo.reduced ? 0 : Math.random() * 160) | 0;
+    bx.save(); bx.translate(-gx, -gy); bx.fillStyle = grainPat; bx.fillRect(gx, gy, BW, BH); bx.restore();
+    bx.globalAlpha = 1;
+  }
+
+  // ---- the loop ----
+  const idxEl = document.getElementById('idx'), stateEl = document.getElementById('state'), turnEl = document.getElementById('turn');
+  let shownIdx = -1, settledShown = null;
+  Demo.loop((dt, t) => {
+    now = t;
+    if (!W) return;
+    // after a short pause with no input, aim for the nearest card
+    if (!dragging && t - lastInput > .22) aim = nearest(aim) * STEP;
+    if (Demo.reduced) { if (!dragging) angle = aim; vel = 0; }
+    else if (dragging) { angle += (aim - angle) * (1 - Math.exp(-dt * 22)); vel = 0; }
+    else {
+      // a spring with a touch of overshoot, so the camera settles instead of stopping dead
+      const k = 42, c = 2 * Math.sqrt(k) * .78;
+      vel += (k * (aim - angle) - c * vel) * dt; angle += vel * dt;
+      if (Math.abs(aim - angle) < .01 && Math.abs(vel) < .05) { angle = aim; vel = 0; }
+    }
+    // pull back: zero when square on a card, largest at the 36 degree corner
+    const off = Math.abs(angle - Math.round(angle / STEP) * STEP) / (STEP / 2);
+    const back = pull ? BMAX * (1 - Math.cos(Math.PI * clamp(off, 0, 1))) / 2 : 0;
+    world.style.transform = `translateZ(${P - back}px) rotateY(${angle}deg)`;
+
+    const near = nearest(angle);
+    const settled = !dragging && Math.abs(angle - near * STEP) < 1.2 && Math.abs(vel) < 6;
+    cards.forEach((c, i) => {
+      const phi = angle - i * STEP;
+      c.style.visibility = Math.abs(phi) > 100 ? 'hidden' : 'visible';
+      c.style.setProperty('--shade', clamp(Math.abs(phi) / 80, 0, 1) * .72);
+      c.classList.toggle('on', settled && i === near);
+    });
+    if (near !== shownIdx) { shownIdx = near; thumbs.forEach((b, i) => b.classList.toggle('on', i === near)); idxEl.textContent = '0' + (near + 1); }
+    if (settled !== settledShown) { settledShown = settled; stateEl.textContent = settled ? 'settled' : 'turning'; }
+
+    // the view from above: the camera wedge turns with the angle and slides back with the pull
+    const bk = back / R * 40, rad = angle * Math.PI / 180;
+    cam.setAttribute('transform', `translate(${(-bk * Math.sin(rad)).toFixed(2)} ${(bk * Math.cos(rad)).toFixed(2)}) rotate(${angle.toFixed(2)})`);
+    const L = 40 + bk, half = Math.tan(FOV * Math.PI / 180) * L;
+    wedge.setAttribute('d', `M0 0 L${-half.toFixed(2)} ${-L.toFixed(2)} L${half.toFixed(2)} ${-L.toFixed(2)} Z`);
+    turnEl.textContent = Math.round(angle) + '°';
+
+    drawBg(Demo.reduced ? 0 : t, WORKS[near].hex);
+  });
+
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  // a handle for testing from the console: __orbit.at(108)
+  window.__orbit = { at: a => { aim = angle = a; vel = 0; lastInput = performance.now() / 1000 + 999; }, go };
+})();
+</script>
+</body>
+</html>

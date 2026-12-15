@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overhand. One silk tube that shades itself</title>
+<!--
+  What this shows
+  The Overhand study from Elio's page, rebuilt small. One continuous tube follows a closed trefoil curve, so the silk
+  passes over itself three times. The twist slider turns the cross section of the cord along its length, and the
+  top strand's shadow on the strand underneath changes with it.
+
+  How it works
+  1. A custom THREE.Curve gives the centre line of the knot (the same trefoil formula as the page).
+  2. THREE.TubeGeometry wraps rings around that line and gives us a frame (normal and binormal) for every ring.
+     Each ring is then reshaped into a slightly flat cord and turned by the twist.
+     Moving the slider rewrites those vertex positions and normals, which takes a few milliseconds.
+  3. The woven look is a small canvas texture (warp and weft threads), repeated along the tube and used for colour
+     and for bump. Sheen and a soft studio reflection give the silk its glow.
+  4. Self-shadowing: one directional light renders a shadow map, and the same mesh both casts and receives it.
+     That is all it takes for one part of the knot to shade another part of itself. A small normalBias stops
+     the surface from shadowing its own pixels (shadow acne).
+  URL: ?view=wire opens in wireframe, ?view=shadow opens on the crossing with the marker showing.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  /* pan-y lets a vertical swipe scroll the sheet. Sideways drags turn the knot. */
+  .stage { touch-action: pan-y; cursor: grab;
+    background: radial-gradient(90% 80% at 50% 46%, #25282c 0%, #1c1f22 42%, #131517 100%); }
+  .stage.held { cursor: grabbing; }
+  .ring { position: absolute; left: 0; top: 0; width: 80px; height: 80px; border-radius: 50%; pointer-events: none; z-index: 4;
+    border: 1.5px solid var(--gold); box-shadow: 0 0 0 5px rgba(255, 190, 59, .10), inset 0 0 0 5px rgba(255, 190, 59, .06);
+    opacity: 0; transition: opacity .5s var(--ease); will-change: transform; }
+  .ring.on { opacity: 1; }
+  .ring span { position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); white-space: nowrap;
+    font: 400 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+  .ring.flip span { left: auto; right: calc(100% + 10px); }
+  .chip[aria-disabled="true"] { background: transparent; border-color: var(--rule); color: var(--mute); opacity: .5; pointer-events: none; }
+  .group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .bar .field { flex: 1 1 240px; }
+  .tag.tr b { display: inline-block; min-width: 3.2ch; text-align: right; }
+  .bar .field { padding-right: 6px; }
+  @media (max-width: 560px) { .bar { gap: 8px; } .bar .field { order: -1; flex-basis: 100%; } .tag.bl { bottom: auto; top: 34px; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-label="A violet silk knot that turns when you drag it"></canvas>
+    <span class="tag tl" id="modeTag">Woven silk</span>
+    <span class="tag tr">Twist <b id="twistRead">0.50</b></span>
+    <span class="tag bl" id="shadowTag">Self-shadow <b>on</b></span>
+    <div class="ring" id="ring" aria-hidden="true"><span>Crossing</span></div>
+    <div class="hint" id="hint">Drag to turn</div>
+  </div>
+  <div class="bar">
+    <div class="group" role="group" aria-label="View">
+      <button class="chip" id="wireBtn" aria-pressed="false">Wireframe</button>
+      <button class="chip" id="wovenBtn" aria-pressed="true">Woven</button>
+    </div>
+    <button class="chip" id="shadowBtn" aria-pressed="true">Self-shadow</button>
+    <label class="field"><span>Twist</span><input class="range" id="twist" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Twist"></label>
+    <div class="group" role="group" aria-label="Same crossing">
+      <button class="chip" data-k="0" aria-pressed="false">Start</button>
+      <button class="chip" data-k="0.5" aria-pressed="false">Halfway</button>
+      <button class="chip" data-k="1" aria-pressed="false">End</button>
+    </div>
+  </div>
+</main>
+
+<script>
+// three.min.js 0.160 prints one notice about its own build format when it loads. The page pins this version on purpose,
+// so that single line is dropped and the console stays free for real problems.
+(function () { var w = console.warn; window.__warn = w; console.warn = function (m) { if (typeof m === 'string' && m.indexOf('build/three.min.js') > -1) return; w.apply(console, arguments); }; })();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.1/three.min.js"></script>
+<script>console.warn = window.__warn; delete window.__warn;</script>
+<script src="demo.js"></script>
+<script>
+(() => {
+  const T = THREE, TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), canvas = $('gl'), ring = $('ring');
+  const small = () => stage.clientWidth < 560;
+
+  // ---------- renderer, scene, camera ----------
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.AgXToneMapping;   // keeps the violet violet, ACES pushes it towards blue
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(30, 1.6, 0.1, 40);
+  const knot = new T.Group();
+  scene.add(knot);
+
+  // A tiny studio for reflections: a dark room with three soft light cards, blurred once into an environment map.
+  // It only adds sheen and highlights. It does not cast shadows, so it is kept gentle.
+  {
+    const room = new T.Scene();
+    room.background = new T.Color('#0b0c0e');
+    const card = (w, h, hex, power, x, y, z) => {
+      const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(power), side: T.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m);
+    };
+    card(3.2, 5, '#fff0dc', 2.6, -4, 4, 4);
+    card(1.2, 6, '#a9ceff', 1.3, 5, 1, -3);
+    card(6, .6, '#ffffff', 1.6, 1.5, 5, 1.5);
+    card(5, .5, '#ffbe3b', .7, -2, -4.5, -2);
+    const pm = new T.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(room, 0.04).texture;
+    pm.dispose();
+  }
+
+  // ---------- light: one key that casts the shadow, a soft hemisphere fill, a cool rim ----------
+  const KEY_DIR = new T.Vector3(-0.5, 0.5, 0.707).normalize();
+  const key = new T.DirectionalLight('#fff3e4', 3.2);
+  key.position.copy(KEY_DIR).multiplyScalar(5);
+  key.castShadow = true;
+  key.shadow.camera.left = key.shadow.camera.bottom = -1.15;
+  key.shadow.camera.right = key.shadow.camera.top = 1.15;
+  key.shadow.camera.near = 2.5; key.shadow.camera.far = 7.5;
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.034;
+  scene.add(key, key.target);
+  const fill = new T.HemisphereLight('#f0a8ff', '#3a1c52', 0.6);
+  const rim = new T.DirectionalLight('#a9ceff', 0.9);
+  rim.position.set(3, 1.5, -3);
+  scene.add(fill, rim);
+
+  // ---------- the curve: the page's trefoil, a little taller so the strands have room to pass ----------
+  class Silk extends T.Curve {
+    getPoint(t, v = new T.Vector3()) {
+      const a = t * TAU;
+      return v.set(0.237 * (Math.sin(a) + 2 * Math.sin(2 * a)), 0.237 * (Math.cos(a) - 2 * Math.cos(2 * a)), 0.3 * Math.sin(3 * a));
+    }
+  }
+  const curve = new Silk();
+  curve.arcLengthDivisions = 1200;
+
+  // The cord's cross section: a soft ellipse with half widths A and B.
+  const A = 0.162, B = 0.112;
+  // How the cord turns along its length. Three full turns are built in (one per lobe), so the ends always meet.
+  // The slider adds a turn of the whole cord plus an uneven wringing, both of which close up at the seam.
+  const spin = (u, k) => 3 * TAU * u + k * 1.75 + k * 1.15 * Math.sin(3 * TAU * u + 0.6);
+
+  function makeTube(segments, radial) {
+    const geo = new T.TubeGeometry(curve, segments, 0.14, radial, true);
+    geo.userData.centre = [];
+    for (let i = 0; i <= segments; i++) geo.userData.centre.push(curve.getPointAt((i / segments) % 1));
+    return geo;
+  }
+  function shape(geo, k) {
+    const { tubularSegments: S, radialSegments: R } = geo.parameters;
+    const N = geo.normals, Bn = geo.binormals, C = geo.userData.centre;
+    const pos = geo.attributes.position.array, nor = geo.attributes.normal.array;
+    for (let i = 0; i <= S; i++) {
+      const s = spin(i / S, k), cs = Math.cos(s), sn = Math.sin(s);
+      const n = N[i], b = Bn[i], c = C[i];
+      for (let j = 0; j <= R; j++) {
+        // TubeGeometry winds its rings with (-cos, sin), so the angle runs from pi backwards to keep the faces outward
+        const th = Math.PI - j / R * TAU, ct = Math.cos(th), st = Math.sin(th);
+        const ex = A * ct, ey = B * st;
+        // outward normal of the ellipse
+        let mx = B * ct, my = A * st; const l = Math.hypot(mx, my); mx /= l; my /= l;
+        const x = ex * cs - ey * sn, y = ex * sn + ey * cs;
+        const qx = mx * cs - my * sn, qy = mx * sn + my * cs;
+        const o = (i * (R + 1) + j) * 3;
+        pos[o] = c.x + x * n.x + y * b.x; pos[o + 1] = c.y + x * n.y + y * b.y; pos[o + 2] = c.z + x * n.z + y * b.z;
+        nor[o] = qx * n.x + qy * b.x; nor[o + 1] = qx * n.y + qy * b.y; nor[o + 2] = qx * n.z + qy * b.z;
+      }
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.normal.needsUpdate = true;
+    geo.computeBoundingSphere();
+  }
+
+  // ---------- the woven texture: plain weave, warp over weft then weft over warp ----------
+  function weave() {
+    const S = 512, n = 16, cell = S / n, c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, S, S);
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const x = i * cell, y = j * cell, warp = (i + j) % 2 === 0;
+      // the thread on top: bright down its middle, darker where it dips under its neighbour
+      const across = warp ? g.createLinearGradient(x, 0, x + cell, 0) : g.createLinearGradient(0, y, 0, y + cell);
+      const v = 0.92 + rnd() * 0.08;
+      across.addColorStop(0, `rgba(190,190,190,${v})`);
+      across.addColorStop(0.5, `rgba(255,255,255,${v})`);
+      across.addColorStop(1, `rgba(190,190,190,${v})`);
+      g.fillStyle = across;
+      const p = cell * 0.08;
+      if (warp) g.fillRect(x + p, y - p, cell - 2 * p, cell + 2 * p); else g.fillRect(x - p, y + p, cell + 2 * p, cell - 2 * p);
+      const along = warp ? g.createLinearGradient(0, y - p, 0, y + cell + p) : g.createLinearGradient(x - p, 0, x + cell + p, 0);
+      along.addColorStop(0, 'rgba(0,0,0,.28)'); along.addColorStop(0.22, 'rgba(0,0,0,0)');
+      along.addColorStop(0.78, 'rgba(0,0,0,0)'); along.addColorStop(1, 'rgba(0,0,0,.28)');
+      g.fillStyle = along;
+      if (warp) g.fillRect(x + p, y - p, cell - 2 * p, cell + 2 * p); else g.fillRect(x - p, y + p, cell + 2 * p, cell - 2 * p);
+      // a few fibres running with the thread
+      g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1;
+      for (let f = 0; f < 3; f++) {
+        const o = p + rnd() * (cell - 2 * p);
+        g.beginPath();
+        if (warp) { g.moveTo(x + o, y + 2); g.lineTo(x + o + rnd() * 2 - 1, y + cell - 2); }
+        else { g.moveTo(x + 2, y + o); g.lineTo(x + cell - 2, y + o + rnd() * 2 - 1); }
+        g.stroke();
+      }
+    }
+    // six soft ply lines around the cord (one per tile), so the twist shows as a spiral
+    const ply = g.createLinearGradient(0, 0, 0, S);
+    ply.addColorStop(0, 'rgba(0,0,0,.26)'); ply.addColorStop(0.18, 'rgba(0,0,0,0)');
+    ply.addColorStop(0.55, 'rgba(255,255,255,.07)'); ply.addColorStop(0.82, 'rgba(0,0,0,0)'); ply.addColorStop(1, 'rgba(0,0,0,.26)');
+    g.fillStyle = ply; g.fillRect(0, 0, S, S);
+    const t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  }
+  const cloth = weave();
+  const bump = cloth.clone(); bump.colorSpace = T.NoColorSpace; bump.needsUpdate = true;
+
+  // ---------- meshes ----------
+  const hi = makeTube(600, 64), lo = makeTube(170, 14);
+  // Square weave cells: repeat along the tube in proportion to its length over the cord's girth (3 tiles around).
+  const girth = Math.PI * (3 * (A + B) - Math.sqrt((3 * A + B) * (A + 3 * B)));
+  const along = Math.round(3 * curve.getLength() / girth);
+  for (const t of [cloth, bump]) t.repeat.set(along * 2, 6);
+
+  const silk = new T.MeshPhysicalMaterial({
+    color: '#a64fff', map: cloth, bumpMap: bump, bumpScale: 0.45,
+    roughness: 0.46, metalness: 0, sheen: 1, sheenColor: new T.Color('#cfa6ff'), sheenRoughness: 0.34,
+    specularIntensity: 0.7, envMapIntensity: 0.4, anisotropy: 0.3
+  });
+  const woven = new T.Mesh(hi, silk);
+  woven.castShadow = woven.receiveShadow = true;   // the same mesh casts and receives: self-shadowing
+
+  const hidden = new T.Mesh(lo, new T.MeshBasicMaterial({ color: '#17191c', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  const wire = new T.Mesh(lo, new T.MeshBasicMaterial({ color: '#c3b2ff', wireframe: true, transparent: true, opacity: 0.72 }));
+  const wireSet = new T.Group(); wireSet.add(hidden, wire); wireSet.visible = false;
+  knot.add(woven, wireSet);
+
+  // A faint ring of violet grains behind the knot, like the field around the studies on the page.
+  const dust = (() => {
+    const n = 1400, p = new Float32Array(n * 3);
+    let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n; i++) {
+      const a = r() * TAU, w = 1.32 + (r() + r() + r() - 1.5) * 0.12;
+      p[i * 3] = Math.cos(a) * w; p[i * 3 + 1] = Math.sin(a) * w; p[i * 3 + 2] = (r() - 0.5) * 0.2;
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3));
+    const m = new T.Points(g, new T.PointsMaterial({ color: '#b39cff', size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.38, depthWrite: false }));
+    m.position.z = -0.7; scene.add(m); return m;
+  })();
+
+  // ---------- finding the crossing we keep coming back to ----------
+  // Sample the centre line, look for two far-apart points that land on the same spot when seen from above.
+  const crossing = (() => {
+    const n = 900, P = [];
+    for (let i = 0; i < n; i++) P.push(curve.getPointAt(i / n));
+    let best = null;
+    for (let i = 0; i < n; i++) for (let j = i + 120; j < n; j++) {
+      if (n - (j - i) < 120) continue;
+      const d = Math.hypot(P[i].x - P[j].x, P[i].y - P[j].y), score = d - P[i].y * 0.02;   // prefer the top crossing
+      if (!best || score < best.score) best = { score, i, j };
+    }
+    const [top, under] = P[best.i].z > P[best.j].z ? [best.i, best.j] : [best.j, best.i];
+    const tangent = curve.getTangentAt(top / n);
+    return { top: P[top], under: P[under], mid: P[top].clone().lerp(P[under], 0.5), tangent };
+  })();
+
+  // The pose that faces this crossing. It was found by trying a few hundred turns of the knot under this light and
+  // measuring how much the self-shadow darkens the crossing, then keeping the clearest one.
+  const POSE = [0.45, 0.35, Math.PI];
+  const facing = new T.Quaternion().setFromEuler(new T.Euler(POSE[0], POSE[1], 0))
+    .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), POSE[2]));
+  const homeTilt = new T.Quaternion().setFromEuler(new T.Euler(-0.28, 0.0, 0.2));
+
+  // ---------- state and controls ----------
+  const params = new URLSearchParams(location.search);
+  const viewParam = params.get('view');
+  const state = { k: 0.5, wire: viewParam === 'wire', shadow: true, marker: false, dirty: true };
+  const slider = $('twist'), presetBtns = [...document.querySelectorAll('[data-k]')];
+
+  let twistAnim = null;   // eases the slider value when a preset chip is pressed
+  let poseAnim = null;    // eases the knot to the crossing pose
+  const q0 = new T.Quaternion();
+  knot.quaternion.copy(homeTilt);
+
+  function setTwist(k, fromSlider) {
+    state.k = k;
+    shape(hi, k); shape(lo, k);
+    $('twistRead').textContent = k.toFixed(2);
+    if (!fromSlider) slider.value = k;
+    state.dirty = true;
+  }
+  function markPresets(k) {
+    presetBtns.forEach(b => b.setAttribute('aria-pressed', String(k !== null && Math.abs(+b.dataset.k - k) < 0.001)));
+  }
+  function setView(wireOn) {
+    state.wire = wireOn;
+    woven.visible = !wireOn; wireSet.visible = wireOn;
+    $('wireBtn').setAttribute('aria-pressed', String(wireOn));
+    $('wovenBtn').setAttribute('aria-pressed', String(!wireOn));
+    $('shadowBtn').setAttribute('aria-disabled', String(wireOn));
+    $('modeTag').textContent = wireOn ? 'Wireframe' : 'Woven silk';
+    $('shadowTag').style.visibility = wireOn ? 'hidden' : 'visible';
+    state.dirty = true;
+  }
+  function setShadow(on) {
+    state.shadow = on;
+    key.castShadow = on;
+    $('shadowBtn').setAttribute('aria-pressed', String(on));
+    $('shadowTag').innerHTML = 'Self-shadow <b>' + (on ? 'on' : 'off') + '</b>';
+    state.dirty = true;
+  }
+  function goCrossing(k) {
+    state.marker = true;
+    markPresets(k);
+    idle = false;
+    if (Demo.reduced) { setTwist(k); knot.quaternion.copy(facing); state.dirty = true; return; }
+    twistAnim = { from: state.k, to: k, t: 0 };
+    poseAnim = { from: knot.quaternion.clone(), t: 0 };
+  }
+
+  slider.addEventListener('input', () => { twistAnim = null; setTwist(+slider.value, true); markPresets(null); });
+  $('wireBtn').addEventListener('click', () => setView(true));
+  $('wovenBtn').addEventListener('click', () => setView(false));
+  $('shadowBtn').addEventListener('click', () => setShadow(!state.shadow));
+  presetBtns.forEach(b => b.addEventListener('click', () => goCrossing(+b.dataset.k)));
+
+  // Drag to turn. Mouse turns both ways. Touch turns sideways only, so a vertical swipe still scrolls the sheet.
+  let idle = !Demo.reduced, spinV = 0, tiltV = 0;
+  const yAxis = new T.Vector3(0, 1, 0), xAxis = new T.Vector3(1, 0, 0), dq = new T.Quaternion();
+  Demo.pointer(stage, (p, e) => {
+    stage.classList.toggle('held', p.down);
+    if (!p.down || !e || e.type !== 'pointermove') return;
+    idle = false; poseAnim = null;
+    spinV = p.dx * 0.005;
+    tiltV = e.pointerType === 'touch' ? 0 : p.dy * 0.005;
+    turn(spinV, tiltV);
+  });
+  function turn(a, b) {
+    dq.setFromAxisAngle(yAxis, a); knot.quaternion.premultiply(dq);
+    dq.setFromAxisAngle(xAxis, b); knot.quaternion.premultiply(dq);
+    state.dirty = true;
+  }
+  Demo.hint('#hint', stage);
+
+  // ---------- size ----------
+  function resize() {
+    const { w, h, dpr } = Demo.fit(canvas);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // fit a sphere around the knot in both directions
+    const R = 1.02, v = camera.fov * Math.PI / 360, hz = Math.atan(Math.tan(v) * camera.aspect);
+    camera.position.set(0, 0, Math.max(R / Math.sin(v), R / Math.sin(hz)));
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    const size = small() ? 1024 : 1536;
+    if (key.shadow.mapSize.x !== size) { key.shadow.mapSize.set(size, size); key.shadow.map?.dispose(); key.shadow.map = null; }
+    state.dirty = true;
+  }
+  new ResizeObserver(resize).observe(stage);
+
+  // ---------- the marker follows the crossing on screen ----------
+  const tmp = new T.Vector3(), side = new T.Vector3();
+  function placeRing() {
+    if (!state.marker) { ring.classList.remove('on'); return; }
+    const W = stage.clientWidth, H = stage.clientHeight;
+    tmp.copy(crossing.mid).applyMatrix4(knot.matrixWorld);
+    side.copy(tmp).add(new T.Vector3(0.3, 0, 0));
+    tmp.project(camera); side.project(camera);
+    const x = (tmp.x + 1) / 2 * W, y = (1 - tmp.y) / 2 * H;
+    const r = Math.max(26, Math.abs(side.x - tmp.x) / 2 * W);
+    ring.style.width = ring.style.height = (2 * r) + 'px';
+    ring.style.transform = `translate(${x - r}px, ${y - r}px)`;
+    ring.classList.toggle('flip', x > W * 0.62);
+    ring.classList.add('on');
+  }
+
+  // ---------- loop ----------
+  const ease = u => 1 - Math.pow(1 - u, 3);
+  let clock = 0;
+  Demo.loop((dt, t) => {
+    if (twistAnim) {
+      twistAnim.t = Math.min(1, twistAnim.t + dt / 0.9);
+      setTwist(twistAnim.from + (twistAnim.to - twistAnim.from) * ease(twistAnim.t));
+      if (twistAnim.t >= 1) twistAnim = null;
+    }
+    if (poseAnim) {
+      poseAnim.t = Math.min(1, poseAnim.t + dt / 1.1);
+      knot.quaternion.copy(poseAnim.from).slerp(facing, ease(poseAnim.t));
+      state.dirty = true;
+      if (poseAnim.t >= 1) poseAnim = null;
+    }
+    if (idle) {
+      // a slow sway so the light slides over the silk
+      clock += dt;
+      q0.setFromAxisAngle(yAxis, 0.42 * Math.sin(clock * 0.3));
+      knot.quaternion.copy(homeTilt).premultiply(q0);
+      state.dirty = true;
+    } else if (!stage.classList.contains('held') && (Math.abs(spinV) > 1e-4 || Math.abs(tiltV) > 1e-4)) {
+      spinV *= 0.9; tiltV *= 0.9; turn(spinV, tiltV);      // a little glide after letting go
+    }
+    if (!Demo.reduced) { dust.rotation.z += dt * 0.02; state.dirty = true; }
+    if (!state.dirty) return;
+    state.dirty = false;
+    knot.updateMatrixWorld();
+    renderer.render(scene, camera);
+    placeRing();
+  });
+
+  // ---------- start ----------
+  setView(state.wire);
+  setShadow(true);
+  setTwist(state.k);
+  if (viewParam === 'shadow') {
+    idle = false;
+    state.marker = true;
+    knot.quaternion.copy(facing);
+    setTwist(0);
+    markPresets(0);
+  }
+  if (Demo.reduced) idle = false;
+  resize();
+  window.knotReady = true;
+})();
+</script>
+</body>
+</html>

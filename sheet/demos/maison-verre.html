@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison Verre parallax · Elio cheat sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville&family=Hanken+Grotesk:wght@400;500&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>
+  .stage { touch-action: pan-y; perspective: 1700px; background: radial-gradient(110% 90% at 50% 50%, #1d2023 0%, var(--raw) 75%); }
+  @media (max-width: 560px) { .stage { aspect-ratio: 1 / .86; } .tag.tr { display: none; } }
+  .scene { position: absolute; left: 50%; top: 50%; width: 84%; aspect-ratio: 16 / 10; transform: translate(-50%, -50%); transform-style: preserve-3d; }
+  @media (max-width: 560px) { .scene { width: 92%; } }
+  .card { position: absolute; inset: 0; container-type: inline-size; transform-style: preserve-3d; transition: transform 1.1s var(--ease); }
+  .clip { position: absolute; inset: 0; overflow: hidden; border-radius: 3px; box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .7); transition: box-shadow .6s; }
+  .layer { position: absolute; inset: 0; transform-origin: 25.25% 89.2%; transition: transform 1.1s var(--ease), opacity .6s, outline-color .6s; outline: 1px dashed transparent; outline-offset: -1px; }
+  .layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .vase { position: absolute; left: 3.375%; top: 5.2%; width: 44.19%; height: 88.4%; transform-origin: 49.5% 95%; }
+  .vase img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+  .glint { position: absolute; inset: 0; -webkit-mask: url(../media/verre-vase.webp) center / 100% 100% no-repeat; mask: url(../media/verre-vase.webp) center / 100% 100% no-repeat;
+    background: linear-gradient(104deg, transparent 38%, rgba(255, 244, 222, .0) 44%, rgba(255, 246, 228, .75) 49.5%, rgba(255, 238, 205, .0) 55%, transparent 60%) 0 0 / 300% 100% no-repeat;
+    mix-blend-mode: screen; opacity: .85; }
+  .head { position: absolute; left: 52.5%; top: 18.2%; margin: 0; font: 400 9.4cqw/0.83 "Libre Baskerville", Baskerville, "Times New Roman", serif; letter-spacing: -.035em;
+    color: #35190e; white-space: nowrap; outline: none; cursor: text; border-radius: 2px; }
+  .head:focus { box-shadow: 0 0 0 1px rgba(170, 49, 14, .45); background: rgba(255, 250, 240, .35); }
+  .head span { display: block; }
+  .lab { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; display: grid; place-items: center; font: 600 16px/1 var(--disp);
+    color: var(--raw); background: var(--gold); box-shadow: 0 0 0 5px rgba(255, 190, 59, .22); opacity: 0; transition: opacity .5s; pointer-events: none; }
+  .legend { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); list-style: none; display: grid; gap: 9px; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .5s; }
+  .legend li { display: flex; align-items: baseline; gap: 10px; font: 400 13px/1.25 var(--text); color: var(--soft); max-width: 210px; }
+  .legend b { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 12px/1 var(--disp); color: var(--raw); background: var(--gold); transform: translateY(5px); }
+  .legend em { font-style: normal; color: var(--ink); }
+  .apart .legend { opacity: 1; transition-delay: .45s; }
+  @media (max-width: 560px) { .legend { display: none; } }
+  .apart .lab { opacity: 1; transition-delay: .5s; }
+  .apart .clip { overflow: visible; box-shadow: none; transform-style: preserve-3d; }
+  .apart .layer { outline-color: rgba(255, 190, 59, .42); }
+  .apart .layer.room { outline-color: transparent; }
+  .lab.l-room { left: 8%; top: 12%; } .lab.l-head { left: 50%; top: 20%; } .lab.l-shadow { left: 46%; top: 88%; } .lab.l-vase { left: 12%; top: 18%; } .lab.l-glint { left: 33%; top: 32%; }
+  @media (max-width: 560px) { .lab { width: 22px; height: 22px; margin: -11px 0 0 -11px; font-size: 12px; } }
+  .caption { font: 400 14px/1.45 var(--text); color: var(--soft); padding: 10px 2px 0; max-width: 66ch; min-height: 3em; }
+  .caption b { color: var(--ink); font-weight: 500; }
+  .caption .warn { color: #ff8a5c; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="scene">
+    <div class="card" id="card">
+      <div class="clip">
+        <div class="layer room" id="room"><canvas id="roomC"></canvas><span class="lab l-room">1</span></div>
+        <div class="layer" id="headL"><p class="head" id="head" contenteditable="true" spellcheck="false" aria-label="Headline, live text you can edit"><span>Le four</span><span>ne s’éteint</span><span>jamais.</span></p><span class="lab l-head">2</span></div>
+        <div class="layer" id="shadow"><canvas id="shadowC"></canvas><span class="lab l-shadow">3</span></div>
+        <div class="layer" id="glass"><div class="vase"><img id="vaseImg" src="../media/verre-vase.webp" alt="Amber glass vase with an oval opening, cut out with a transparent background"></div><span class="lab l-vase">4</span></div>
+        <div class="layer" id="glintL"><div class="vase"><div class="glint" id="glint"></div></div><span class="lab l-glint">5</span></div>
+      </div>
+    </div>
+  </div>
+  <ol class="legend" aria-hidden="true">
+    <li><b>1</b><span><em>Room and sunlight</em>, drawn in code</span></li>
+    <li><b>2</b><span><em>Headline</em>, live text you can edit</span></li>
+    <li><b>3</b><span><em>Shadow</em>, a flattened copy of the vase</span></li>
+    <li><b>4</b><span><em>Vase</em>, a transparent PNG from Nano Banana 3</span></li>
+    <li><b>5</b><span><em>Glint</em>, a streak of light added on top</span></li>
+  </ol>
+  <div class="tag tl" id="tl">Maison Verre · <b>Together</b></div>
+  <div class="tag tr" id="tr"></div>
+  <div class="hint" id="hint">Move across the card</div>
+</div>
+<div class="bar" id="bar">
+  <button class="chip" data-mode="together" aria-pressed="true">Together</button>
+  <button class="chip" data-mode="apart" aria-pressed="false">Apart</button>
+  <button class="chip" data-mode="flat" aria-pressed="false">One flat image</button>
+  <span class="sep"></span>
+  <button class="chip" id="float" aria-pressed="false">Shadow floats</button>
+  <button class="chip" id="edit">Change the words</button>
+</div>
+<p class="caption" id="caption"></p>
+
+<script src="demo.js"></script>
+<script>
+(() => {
+  const Q = new URLSearchParams(location.search);
+  const stage = document.getElementById('stage'), card = document.getElementById('card');
+  const L = { room: document.getElementById('room'), head: document.getElementById('headL'), shadow: document.getElementById('shadow'), glass: document.getElementById('glass'), glint: document.getElementById('glintL') };
+  const vaseBox = L.glass.querySelector('.vase'), glintBox = L.glint.querySelector('.vase'), glint = document.getElementById('glint');
+  const caption = document.getElementById('caption'), tl = document.getElementById('tl'), tr = document.getElementById('tr');
+  const coarse = matchMedia('(pointer: coarse)').matches, phone = matchMedia('(max-width: 560px)').matches;
+  document.getElementById('hint').textContent = coarse ? 'Drag across the card' : 'Move across the card';
+  Demo.hint('#hint', stage);
+
+  const TEXT = {
+    together: '<b>Together.</b> Five layers in one card. Move across it: the vase shifts farther than the wall behind it, and that difference is the parallax. The shadow stays under the foot.',
+    apart: '<b>Apart.</b> The same card pulled into its layers. Only the vase came from an image model. The room, the sunlight, the headline, the shadow and the glint are all drawn in code.',
+    flat: '<b>One flat image.</b> If the vase, the wall and the shadow come out of the model as one picture, they are stuck together. Move it and everything goes with it, so there is no depth.',
+    float: '<span class="warn">The mistake to check for.</span> Here the shadow moves with the wall instead of the foot. Watch the bottom of the vase: the shadow slides away and the vase looks like it is floating.'
+  };
+  let mode = Q.has('layers') ? 'apart' : 'together', floating = false;
+
+  // The artboard is 1600 × 1000, the same space as Maison Verre on Elio's page (frames.js, verreEclipse).
+  const FW = 1600, FH = 1000, BOUNDS = [54, 52, 707, 884], FOOT = BOUNDS[1] + BOUNDS[3] * .95, PIVOT = 404;
+  const hash = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+  const ramp = (gr, stops) => { for (const [p, c] of stops) gr.addColorStop(p, c); return gr; };
+  const pool = (g, x, y, w, h, a, stops) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(w, h); g.fillStyle = ramp(g.createRadialGradient(0, 0, 0, 0, 0, 1), stops); g.fillRect(-1, -1, 2, 2); g.restore(); };
+  const F = (w, s, fam) => `${w} ${s}px ${fam}`;
+  const SERIF = '"Libre Baskerville", Baskerville, "Times New Roman", serif', SANS = '"Hanken Grotesk", Arial, sans-serif';
+  const ink = '#35190e', accent = '#aa310e';
+
+  function canvasFor(id, q) { const c = document.getElementById(id); c.width = Math.round(FW * q); c.height = Math.round(FH * q); const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); return g; }
+
+  function drawRoom(q) {
+    const g = canvasFor('roomC', q);
+    // Pale plaster, and afternoon light through the round kiln window.
+    g.fillStyle = ramp(g.createLinearGradient(0, 610, 850, 245), [[0, '#86664f'], [.34, '#cda781'], [.72, '#ecd9be'], [1, '#f8f1e4']]);
+    g.fillRect(0, 0, FW, FH);
+    pool(g, 305, 591, 459, 459, 0, [[0, '#ffcb77'], [.71, '#ffdfa7'], [.95, '#fff4d9'], [.99, '#fff5daea'], [1, '#fff7df00']]);
+    g.fillStyle = ramp(g.createLinearGradient(0, 686, 0, FH), [[0, '#e9cba600'], [.05, '#e9cba654'], [.14, '#ffefd3b0'], [1, '#fff9ea']]);
+    g.fillRect(0, 685, FW, 315);
+    g.fillStyle = ramp(g.createLinearGradient(620, 0, 803, 0), [[0, '#f8f1e400'], [1, '#f8f1e4']]);
+    g.fillRect(620, 0, 980, FH);
+    // One tile of fine grain.
+    const tile = document.createElement('canvas'); tile.width = tile.height = 160;
+    const p = tile.getContext('2d'), px = p.createImageData(160, 160);
+    for (let i = 0; i < px.data.length; i += 4) { const v = hash(i + 7) > .5 ? 255 : 0; px.data[i] = px.data[i + 1] = px.data[i + 2] = v; px.data[i + 3] = hash(i + 1) * 16; }
+    p.putImageData(px, 0, 0); g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(0, 0, FW, FH);
+    // The small type around the headline: logo, menu, subtitle, the breath mark.
+    const text = (s, x, y, font, color, ls = 0, align = 'left') => { g.font = font; g.fillStyle = color; g.textAlign = align; if ('letterSpacing' in g) g.letterSpacing = ls + 'px'; g.fillText(s, x, y); };
+    g.lineWidth = 2.6; g.strokeStyle = ink;
+    for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(94 + i * 1.9, 78, 30 - i * 5.1, 32 - i * 1.95, .54, 0, Math.PI * 2); g.stroke(); }
+    text('Maison Verre', 143, 93, F(400, 46, SERIF), ink, -1.8);
+    for (const [s, x] of [['L’atelier', 878], ['Pièces', 1076], ['Visiter', 1250], ['FR', 1477]]) text(s, x, 86, F(500, 27, SANS), ink, -.55);
+    g.fillStyle = accent; g.beginPath(); g.arc(856, 77, 5, 0, 2 * Math.PI); g.fill();
+    text('Une visite de l’atelier', 849, 698, F(400, 33, SANS), ink, -.85);
+    text('au rythme d’un souffle.', 849, 738, F(400, 33, SANS), ink, -.85);
+    g.save(); g.translate(907, 884); g.strokeStyle = accent; g.lineWidth = 1.35;
+    for (let i = 0; i < 24; i++) { g.rotate(2 * Math.PI / 24); g.beginPath(); g.ellipse(.37 * 62, 0, .606 * 62, .343 * 62, -.44, 0, Math.PI * 2); g.stroke(); }
+    g.restore();
+    text('Expirez', 995, 893, F(500, 26, SANS), accent, -.45);
+    text('Salle 03 / 07, le four', 1511, 893, F(400, 24, SANS), ink, -.3, 'right');
+    g.fillStyle = '#35190e48'; g.fillRect(1118, 884, 165, 1.7); g.fillStyle = accent; g.fillRect(1118, 883.75, 165 * 3 / 7, 2.2);
+  }
+
+  // A copy of the vase, flattened across the floor from the foot, softened toward the far end.
+  function drawShadow(q, glass) {
+    const g = canvasFor('shadowC', q);
+    const top = 778;
+    const pen = document.createElement('canvas'); pen.width = 820; pen.height = FH - top;
+    const sun = pen.getContext('2d');
+    sun.translate(PIVOT, FOOT - top); sun.transform(.46, .165, -.345, .075, 0, 0);
+    sun.drawImage(glass, BOUNDS[0] - PIVOT, BOUNDS[1] - FOOT, BOUNDS[2], BOUNDS[3]);
+    sun.globalCompositeOperation = 'source-atop'; sun.fillStyle = '#48200c88'; sun.fillRect(-500, -900, 1000, 1050);
+    // Many slightly different copies make the soft edge of a real light source.
+    g.save(); g.translate(PIVOT, FOOT); g.globalCompositeOperation = 'source-over';
+    const rays = 23; g.globalAlpha = .59 / rays * 2.1;
+    for (let i = 0; i < rays; i++) { const a = i * 2.39996, r = .037 * Math.sqrt((i + .5) / rays); g.save(); g.transform(1 + r * Math.cos(a), r * .66 * Math.sin(a), 0, 1, 0, 0); g.drawImage(pen, -PIVOT, top - FOOT); g.restore(); }
+    g.restore();
+    // Amber light that came through the glass, then the dark contact right under the foot.
+    pool(g, 545, FOOT - 24, 213, 62, -.06, [[0, '#ffbf3bbd'], [.39, '#ff892c5d'], [1, '#f7671900']]);
+    g.save(); g.translate(409, FOOT - 6); g.rotate(-.077); g.scale(1, .26); g.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 48; i++) {
+      const u = i / 47, y = hash(3 + i) * 13;
+      g.lineWidth = 1 + hash(i) * 7; g.strokeStyle = 'rgba(255,190,82,' + (.032 + .119 * hash(i + 15)) + ')';
+      g.beginPath(); g.moveTo(17, -66 + u * 115);
+      g.bezierCurveTo(163, -1 + y - u * 128, 105 + u * 63, 145 - 163 * u, 254 - u * 59, 42 + y - 80 * u);
+      g.bezierCurveTo(292 - u * 43, -30 + y - 60 * u, 165 - 67 * u, -172, 118, -74 + u * 70); g.stroke();
+    }
+    g.restore();
+    pool(g, 405, FOOT - 4, 146, 20, 0, [[0, '#2f1005fa'], [.54, '#531e08da'], [.77, '#9b410b4a'], [1, '#9c350000']]);
+  }
+
+  function fitHeadline() {
+    const h = document.getElementById('head');
+    const m = document.createElement('canvas').getContext('2d');
+    const cw = card.getBoundingClientRect().width || 800;
+    m.font = `400 100px ${SERIF}`;
+    const widest = Math.max(...[...h.children].map(s => m.measureText(s.textContent).width)) * .965;
+    // Fit the longest line into 670 of the 1600 artboard units, never larger than 158.
+    const em = Math.min(158, 100 * 670 / widest);
+    h.style.fontSize = (em / FW * 100) + 'cqw';
+  }
+
+  const img = document.getElementById('vaseImg');
+  let ready = false;
+  Promise.all([
+    new Promise(r => img.complete && img.naturalWidth ? r() : img.addEventListener('load', r, { once: true })),
+    document.fonts.load(`400 46px ${SERIF}`).catch(() => {}), document.fonts.load(`500 27px ${SANS}`).catch(() => {}), document.fonts.load(`400 27px ${SANS}`).catch(() => {})
+  ]).then(() => {
+    const q = Math.min(1, Math.max(.45, (card.getBoundingClientRect().width * Math.min(2, devicePixelRatio || 1)) / FW));
+    drawRoom(q); drawShadow(q, img); fitHeadline();
+    ready = true; setMode(mode); Demo.loop(frame); Demo.post();
+  });
+
+  // Pointer: eased toward where the hand is, with a slow sweep while nobody touches it.
+  let tx = 0, ty = 0, px = 0, py = 0, lastUser = -1e9;
+  Demo.pointer(stage, st => {
+    if (!st.inside && !st.down) return;
+    const r = stage.getBoundingClientRect();
+    tx = Math.max(-1, Math.min(1, (st.x / r.width) * 2 - 1)); ty = Math.max(-1, Math.min(1, (st.y / r.height) * 2 - 1));
+    lastUser = performance.now();
+  });
+
+  function frame(dt, t) {
+    if (!ready) return;
+    const idle = performance.now() - lastUser > 2500;
+    if (idle && !Demo.reduced) { tx = Math.sin(t * .55) * .85; ty = Math.sin(t * .37) * .25; }
+    const k = 1 - Math.exp(-dt * (idle ? 3 : 7)); px += (tx - px) * k; py += (ty - py) * k;
+    const cw = card.getBoundingClientRect().width / (mode === 'apart' ? 1 : 1);
+    // How far each layer travels for the same hand movement. Near things travel farther.
+    const wall = { x: -px * .009 * cw, y: -py * .006 * cw };
+    const near = { x: px * .034 * cw, y: py * .014 * cw };
+    const roll = px * 1.8;
+    // The streak crosses the glass as the hand crosses the card (a 300% wide gradient: 69% puts it at the left edge, 29% at the right).
+    const glintPos = 49 - px * 20;
+    if (mode === 'apart') {
+      const z = cw / 800;
+      L.room.style.transform = `translateZ(${0}px)`;
+      L.head.style.transform = `translateZ(${70 * z}px)`;
+      L.shadow.style.transform = `translateZ(${150 * z}px)`;
+      L.glass.style.transform = `translateZ(${230 * z}px)`;
+      L.glint.style.transform = `translateZ(${300 * z}px)`;
+      vaseBox.style.transform = glintBox.style.transform = 'none';
+      card.style.transform = `translateX(${phone ? 0 : 7}%) rotateX(${46 + py * 6}deg) rotateZ(${-24 + px * 10}deg) scale(${phone ? .74 : .64})`;
+      tr.innerHTML = 'Five layers, one card';
+    } else if (mode === 'flat') {
+      const all = `translate(${near.x * .7}px, ${near.y * .7}px)`;
+      Object.values(L).forEach(l => l.style.transform = all);
+      vaseBox.style.transform = glintBox.style.transform = 'none';
+      card.style.transform = 'none';
+      tr.innerHTML = 'Wall <b>' + Math.abs(near.x * .7).toFixed(0) + ' px</b> · vase <b>' + Math.abs(near.x * .7).toFixed(0) + ' px</b>';
+    } else {
+      L.room.style.transform = L.head.style.transform = `translate(${wall.x}px, ${wall.y}px) scale(1.03)`;
+      const foot = `translate(${near.x}px, ${near.y}px)`;
+      L.shadow.style.transform = floating ? `translate(${wall.x * 1.8}px, ${wall.y}px)` : foot;
+      L.glass.style.transform = L.glint.style.transform = foot;
+      vaseBox.style.transform = glintBox.style.transform = `rotate(${roll}deg)`;
+      card.style.transform = `rotateY(${px * 3}deg) rotateX(${-py * 2}deg)`;
+      tr.innerHTML = 'Wall <b>' + Math.abs(wall.x).toFixed(0) + ' px</b> · vase <b>' + Math.abs(near.x).toFixed(0) + ' px</b>';
+    }
+    glint.style.backgroundPosition = glintPos + '% 0';
+  }
+
+  function setMode(m) {
+    mode = m;
+    stage.classList.toggle('apart', m === 'apart');
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+    tl.innerHTML = 'Maison Verre · <b>' + ({ together: 'Together', apart: 'Apart', flat: 'One flat image' })[m] + '</b>';
+    document.getElementById('float').disabled = m !== 'together';
+    document.getElementById('float').style.opacity = m === 'together' ? '' : .4;
+    caption.innerHTML = m === 'together' && floating ? TEXT.float : TEXT[m];
+    // Transitions only while switching, so the pointer movement stays direct.
+    Object.values(L).concat([card]).forEach(el => el.style.transition = '');
+    clearTimeout(setMode.t); setMode.t = setTimeout(() => Object.values(L).forEach(el => el.style.transition = 'opacity .6s, outline-color .6s'), 1150);
+    if (m === 'together' || m === 'flat') setTimeout(() => card.style.transition = 'transform .25s linear', 1150);
+  }
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  document.getElementById('float').onclick = e => { floating = !floating; e.currentTarget.setAttribute('aria-pressed', String(floating)); setMode('together'); };
+  document.getElementById('edit').onclick = () => {
+    if (mode !== 'together') setMode('together');
+    const h = document.getElementById('head'); h.focus();
+    const r = document.createRange(); r.selectNodeContents(h.children[0]); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  };
+})();
+</script>
+</body>
+</html>

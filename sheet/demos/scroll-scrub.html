@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scroll scrubbing, Elio cheat sheet</title>
+<!--
+  SCROLL SCRUBBING
+
+  What it shows: the move from the headline to the portrait, tied to one number called progress.
+  Progress 0 is the hero (the eclipse and the name). Progress 1 is the portrait.
+
+  How it works:
+  1. Every picture on the stage is drawn from progress alone (scene). Nothing is "played", so you can
+     stop at any point and go back, like dragging the playhead in a video editor.
+  2. The wheel, a drag on the picture and the timeline all just move progress. The wheel is only
+     taken while there is something left to scrub. At either end it goes back to the page.
+  3. The eclipse grows and opens like an aperture, the headline lifts away, and the portrait shows
+     through the hole. Only this move is scrubbed. The rest of a page can scroll normally.
+  4. The smoke runs on its own clock, so it keeps drifting gently while you hold still.
+  Switch to "Plays on its own" to feel the difference: the same move as a timed animation.
+  Once it starts you can't hold it halfway.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  main { max-width: 1100px; margin: 0 auto; }
+  html.solo body { overflow: auto; min-height: 100vh; display: flex; align-items: center; padding: clamp(14px, 4vw, 48px) clamp(12px, 3vw, 32px); }
+  html.solo main { width: 100%; }
+  /* sideways drags always scrub, a vertical swipe scrubs only while there is something left to scrub */
+  #stage { touch-action: pan-y; cursor: grab; }
+  #stage:active { cursor: grabbing; }
+  #stage.timed { cursor: pointer; }
+
+  /* the playhead timeline, like the one in a video editor */
+  .timeline { position: relative; margin-top: 12px; height: 62px; user-select: none; -webkit-user-select: none; touch-action: none; cursor: ew-resize; outline: none; }
+  .timeline.locked { cursor: not-allowed; }
+  .ruler { position: absolute; left: 0; right: 0; top: 0; height: 16px; border-bottom: 1px solid var(--rule);
+    background: repeating-linear-gradient(90deg, rgba(235,231,222,.28) 0 1px, transparent 1px calc(5% - .05px)) left bottom / 100% 5px no-repeat; }
+  .ruler span { position: absolute; top: 0; transform: translateX(-50%); font: 400 10px/1 var(--mono); letter-spacing: .08em; color: var(--mute); }
+  .ruler span:first-child { transform: none; } .ruler span:last-child { transform: translateX(-100%); }
+  .strip { position: absolute; left: 0; right: 0; top: 22px; height: 40px; border-radius: 6px; overflow: hidden; background: #0b0c0d; box-shadow: inset 0 0 0 1px var(--rule); }
+  .strip canvas { width: 100%; height: 100%; display: block; opacity: .9; }
+  .strip .done { position: absolute; inset: 0 auto 0 0; background: rgba(255,190,59,.12); box-shadow: inset -1px 0 0 rgba(255,190,59,.35); pointer-events: none; }
+  .timeline.locked .strip canvas { opacity: .5; }
+  .head { position: absolute; top: 0; bottom: -4px; left: 0; width: 0; pointer-events: none; }
+  .head::before { content: ""; position: absolute; left: -.5px; top: 10px; bottom: 0; width: 2px; background: var(--gold); box-shadow: 0 0 10px rgba(255,190,59,.6); border-radius: 1px; }
+  .head::after { content: ""; position: absolute; left: -6px; top: 2px; width: 13px; height: 13px; background: var(--gold); clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%); }
+  .head b { position: absolute; top: -20px; left: 0; font: 400 11px/1 var(--mono); color: var(--gold); letter-spacing: .06em; white-space: nowrap; }
+  .timeline:focus-visible .strip { box-shadow: inset 0 0 0 1px var(--gold); }
+  .lock { position: absolute; right: 8px; top: 34px; font: 400 10px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .timeline.locked .lock { opacity: 1; }
+
+  .toast { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 400 12px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--raw);
+    background: var(--gold); padding: 10px 14px; border-radius: 999px; opacity: 0; transition: opacity .35s; pointer-events: none; z-index: 7; text-align: center; max-width: 86%; }
+  .toast.on { opacity: 1; }
+  #play[hidden] { display: none; }
+  .read { white-space: nowrap; }
+  @media (max-width: 420px) { .read .lbl { display: none; } }
+  .chip:disabled { opacity: .45; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <canvas aria-label="The eclipse opening onto Elio's portrait"></canvas>
+    <span class="tag tl" id="modeTag">Scrubbed</span>
+    <span class="tag tr" id="noteTag">Progress follows you</span>
+    <span class="hint" id="hint">Scroll or drag on the picture</span>
+    <div class="toast" id="toast">It plays on its own. You can't hold it halfway.</div>
+  </div>
+  <div class="timeline" id="tl" role="slider" tabindex="0" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="ruler"><span style="left:0">Headline</span><span style="left:25%">25</span><span style="left:50%">50</span><span style="left:75%">75</span><span style="left:100%">Portrait</span></div>
+    <div class="strip"><canvas id="film"></canvas><div class="done" id="done"></div></div>
+    <span class="lock">Locked while it plays</span>
+    <div class="head" id="head"><b id="headPct">0%</b></div>
+  </div>
+  <div class="bar">
+    <button class="chip" id="mScrub" type="button" aria-pressed="true">Scrubbed</button>
+    <button class="chip" id="mTimed" type="button" aria-pressed="false">Plays on its own</button>
+    <button class="chip" id="play" type="button" hidden>Play</button>
+    <span class="sep"></span>
+    <span class="read"><span class="lbl">Progress </span><b id="pct">0%</b></span>
+  </div>
+</main>
+<script src="demo.js"></script>
+<script>
+(() => {
+  if (top === self) document.documentElement.classList.add('solo');
+  const stage = document.getElementById('stage'), cv = stage.querySelector('canvas'), ctx = cv.getContext('2d');
+  const film = document.getElementById('film'), fctx = film.getContext('2d');
+  const tl = document.getElementById('tl'), head = document.getElementById('head'), done = document.getElementById('done');
+  const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+  const smooth = (a, b, v) => { const x = clamp((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const inOut = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  Demo.hint('#hint', stage);
+
+  // the portrait is decoded once up front, so the first frame that shows it doesn't stutter
+  const img = new Image();
+  let portrait = img, portraitReady = false;
+  img.onload = () => {
+    const done = bm => { if (bm) portrait = bm; portraitReady = true; drawFilm(); };
+    window.createImageBitmap ? createImageBitmap(img).then(done, () => done()) : done();
+  };
+  img.src = '../media/elio-portrait.webp';
+
+  // ---- textures made once: film grain, smoke and the eclipse corona ----
+  const grainTile = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'), im = g.createImageData(160, 160), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const r = Math.random();
+      if (r < .25) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 8 + Math.random() * 14; }
+      else if (r < .55) { d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = 18 + Math.random() * 30; } }
+    g.putImageData(im, 0, 0); return c;
+  })();
+  const smokeTex = (w, h, s0, tint) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+    let s = s0; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const lat = new Float32Array(4096); for (let i = 0; i < 4096; i++) lat[i] = r();
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = lat[(yi & 63) * 64 + (xi & 63)], b = lat[(yi & 63) * 64 + ((xi + 1) & 63)], c2 = lat[((yi + 1) & 63) * 64 + (xi & 63)], e = lat[((yi + 1) & 63) * 64 + ((xi + 1) & 63)];
+      return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + e) * u * v; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let n = 0, amp = .5, f = 1 / 30;
+      const wx = x + 24 * vn(x / 50, y / 50), wy = y + 24 * vn(x / 50 + 9, y / 50 + 4);
+      for (let o = 0; o < 5; o++) { n += vn(wx * f + o * 7.1, wy * f - o * 3.3) * amp; amp *= .5; f *= 2; }
+      const a = Math.max(0, (n - .46) / .3), i = (y * w + x) * 4;
+      d[i] = tint[0]; d[i + 1] = tint[1]; d[i + 2] = tint[2]; d[i + 3] = Math.min(255, a * a * 220);
+    }
+    g.putImageData(im, 0, 0); return c;
+  };
+  const smokeA = smokeTex(260, 170, 5, [236, 226, 210]), smokeB = smokeTex(220, 150, 41, [190, 205, 230]);
+  let pattern = null;
+
+  // The corona: warm light on the upper left, cold light on the lower right, thin filaments of smoke
+  // around the rim. Drawn once at a reference size, then scaled as the eclipse grows.
+  const CR = 200, CEXT = 2.1;
+  const corona = (() => {
+    const S = Math.ceil(CR * CEXT * 2), c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d'); g.translate(S / 2, S / 2);
+    const warm = a => { const k = .5 + .5 * Math.cos(a - (-2.35)); return Math.pow(k, 1.6); };
+    const colAt = (a, al) => { const k = warm(a); const r = 255 * k + 150 * (1 - k), gg = 150 * k + 200 * (1 - k), b = 60 * k + 255 * (1 - k); return `rgba(${r | 0},${gg | 0},${b | 0},${al})`; };
+    // soft glow ring
+    if (g.createConicGradient) {
+      const cg = g.createConicGradient(0, 0, 0);
+      for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; cg.addColorStop(k / 12, colAt(a, .5 + .5 * warm(a))); }
+      g.fillStyle = cg;
+    } else g.fillStyle = 'rgba(255,170,90,.8)';
+    g.fillRect(-S / 2, -S / 2, S, S);
+    g.globalCompositeOperation = 'destination-in';
+    const rg = g.createRadialGradient(0, 0, CR * .97, 0, 0, CR * CEXT);
+    rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(.06, 'rgba(0,0,0,.55)'); rg.addColorStop(.25, 'rgba(0,0,0,.16)'); rg.addColorStop(.6, 'rgba(0,0,0,.04)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(-S / 2, -S / 2, S, S);
+    g.globalCompositeOperation = 'lighter';
+    // filaments of smoke leaving the rim
+    let s = 3; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 900; i++) {
+      const a = r() * Math.PI * 2, k = warm(a);
+      const r0 = CR * (.995 + r() * .02), L = CR * (.03 + Math.pow(r(), 2.4) * (.25 + .7 * k));
+      const bend = (r() - .5) * .5, steps = 10;
+      g.strokeStyle = colAt(a, .05 + .22 * r() * (.35 + k));
+      g.lineWidth = .5 + r() * 1.1;
+      g.beginPath();
+      for (let j = 0; j <= steps; j++) { const u = j / steps, rr = r0 + L * u, aa = a + bend * u * u * (L / CR); const x = Math.cos(aa) * rr, y = Math.sin(aa) * rr; j ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+    // the bright rim itself
+    for (let i = 0; i < 240; i++) {
+      const a0 = i / 240 * Math.PI * 2, a1 = (i + 1.2) / 240 * Math.PI * 2, k = warm(a0);
+      g.strokeStyle = colAt(a0, .2 + .8 * Math.pow(k, .8)); g.lineWidth = 1.2 + 2.2 * k;
+      g.beginPath(); g.arc(0, 0, CR, a0, a1); g.stroke();
+    }
+    return c;
+  })();
+
+  // ---- the scene, drawn only from progress p and the smoke clock ----
+  const SERIF = '"Syne", Arial, sans-serif';
+  const font = (c, px, w = 500) => { c.font = `${w} ${px}px ${SERIF}`; if ('letterSpacing' in c) c.letterSpacing = (-.045 * px).toFixed(2) + 'px'; };
+  const runs = (c, x, y, parts) => { parts.forEach(([text, col]) => { c.fillStyle = col; c.fillText(text, x, y); x += c.measureText(text).width; }); };
+
+  function scene(c, W, H, p, time, light) {
+    const phone = W / H < 1.05;
+    const cx = W * .5, cy = H * (phone ? .4 : .46);
+    const R0 = phone ? W * .34 : Math.min(W * .24, H * .36);
+    const Rend = Math.hypot(W, H) * .78;
+    // slow at first so the hole stays a circle for a while, then it opens past the corners
+    const open = Math.pow(smooth(.05, 1, p), 2.2);
+    const R = R0 + (Rend - R0) * open;
+    c.fillStyle = '#111315'; c.fillRect(0, 0, W, H);
+
+    // background smoke drifting on its own
+    c.globalAlpha = .1;
+    c.drawImage(smokeA, -W * .25 + Math.sin(time * .045) * W * .08, -H * .2 + Math.cos(time * .037) * H * .06, W * 1.5, H * 1.4);
+    c.globalAlpha = 1;
+
+    // corona, slowly breathing
+    const ca = 1 - smooth(.55, .9, p);
+    if (ca > 0) {
+      const sc = R / CR, sz = corona.width * sc;
+      c.save(); c.translate(cx, cy);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = ca;
+      c.rotate(Math.sin(time * .11) * .05); c.drawImage(corona, -sz / 2, -sz / 2, sz, sz);
+      c.globalAlpha = ca * .35; c.rotate(Math.sin(time * .07 + 2) * .08 + .4);
+      const sz2 = sz * (1.015 + .01 * Math.sin(time * .5)); c.drawImage(corona, -sz2 / 2, -sz2 / 2, sz2, sz2);
+      c.restore();
+    }
+
+    // the disc is an aperture: dark at first, then the portrait shows through it
+    c.save();
+    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.closePath();
+    c.fillStyle = '#060708'; c.fill(); c.clip();
+    const pa = smooth(.22, .85, p);
+    if (portraitReady && pa > 0) {
+      const ph = phone ? H * .88 : H, pw = ph * portrait.width / portrait.height;
+      const px = phone ? cx : cx + (W * .16) * smooth(.45, 1, p), py = phone ? H * .44 : H * .5;
+      const s = 1.22 - .22 * inOut(smooth(.1, 1, p));
+      c.globalAlpha = pa;
+      c.drawImage(portrait, px - pw * s / 2, py - ph * s / 2, pw * s, ph * s);
+      // feather the photo's edges into the dark
+      const fx = c.createLinearGradient(px - pw * s / 2, 0, px + pw * s / 2, 0);
+      fx.addColorStop(0, 'rgba(6,7,8,1)'); fx.addColorStop(.12, 'rgba(6,7,8,0)'); fx.addColorStop(.88, 'rgba(6,7,8,0)'); fx.addColorStop(1, 'rgba(6,7,8,1)');
+      c.globalAlpha = 1; c.fillStyle = fx; c.fillRect(px - pw * s / 2 - 1, py - ph * s / 2, pw * s + 2, ph * s);
+      if (phone) { const fy = c.createLinearGradient(0, H * .52, 0, H); fy.addColorStop(0, 'rgba(6,7,8,0)'); fy.addColorStop(.7, 'rgba(6,7,8,.92)'); c.fillStyle = fy; c.fillRect(0, H * .52, W, H * .48); }
+    }
+    c.restore();
+    // a thin inner rim so the edge of the aperture stays crisp
+    if (ca > 0) { c.strokeStyle = `rgba(255,214,160,${.35 * ca})`; c.lineWidth = 1; c.beginPath(); c.arc(cx, cy, R - .5, 0, Math.PI * 2); c.stroke(); }
+
+    // the headline lifts and fades
+    const ha = 1 - smooth(.04, .32, p);
+    if (ha > 0 && !light) {
+      const lift = -H * .16 * inOut(smooth(0, .4, p));
+      const fsN = phone ? W * .108 : Math.min(W * .074, H * .13);
+      c.globalAlpha = ha; c.textBaseline = 'alphabetic';
+      font(c, fsN); c.textAlign = 'center'; c.fillStyle = '#ebe7de';
+      c.fillText('Elio Marchetti,', cx, cy + fsN * .1 + lift);
+      const fsD = fsN * .56; font(c, fsD); c.textAlign = 'left';
+      const wD = c.measureText('designer.').width;
+      runs(c, cx - wD / 2, cy + fsN * .1 + fsD * 1.25 + lift * 1.3, [['designer', '#ebe7de'], ['.', '#ffbe3b']]);
+      c.globalAlpha = 1;
+    }
+
+    // the first line of the next section arrives as the portrait settles
+    const ta = smooth(.74, 1, p);
+    if (ta > 0 && !light) {
+      const rise = (1 - ta) * 14;
+      const fsT = phone ? W * .068 : W * .036;
+      const x = phone ? W * .07 : W * .075, y = phone ? H * .8 : H * .46;
+      c.globalAlpha = ta; c.textAlign = 'left';
+      c.font = `400 ${phone ? 10 : 11}px "Syne Mono", monospace`; if ('letterSpacing' in c) c.letterSpacing = '1.5px';
+      c.fillStyle = '#ffbe3b'; c.beginPath(); c.arc(x + 3, y - fsT * 1.3 - 4 + rise, 3, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#b9b4aa'; c.fillText('FLORENCE, 2010', x + 14, y - fsT * 1.3 + rise);
+      font(c, fsT);
+      runs(c, x, y + rise, [['I learned to ', '#ebe7de'], ['paint', '#ffc17d']]);
+      runs(c, x, y + fsT * 1.05 + rise, [['before I wrote ', '#ebe7de'], ['code', '#a9ceff'], ['.', '#ffbe3b']]);
+      c.globalAlpha = 1;
+    }
+
+    // smoke in front, moving gently even when progress holds still
+    c.globalAlpha = .07 + .05 * p;
+    c.drawImage(smokeB, -W * .3 + Math.cos(time * .05) * W * .1, -H * .1 + Math.sin(time * .062) * H * .07, W * 1.6, H * 1.3);
+    c.globalAlpha = 1;
+  }
+
+  // ---- the filmstrip in the timeline: the same scene, drawn at a few progress values ----
+  function drawFilm() {
+    const f = Demo.fit(film); const dpr = film.width / f.w;
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fctx.fillStyle = '#0b0c0d'; fctx.fillRect(0, 0, f.w, f.h);
+    const sw = f.h * 1.6, n = Math.max(3, Math.round(f.w / sw)), w = f.w / n;
+    for (let i = 0; i < n; i++) {
+      const p = i / (n - 1);
+      fctx.save(); fctx.beginPath(); fctx.rect(i * w + 1, 0, w - 2, f.h); fctx.clip(); fctx.translate(i * w + 1, 0);
+      scene(fctx, w - 2, f.h, p, 0, true);
+      fctx.restore();
+    }
+  }
+
+  // ---- state ----
+  let W = 0, H = 0, DPR = 1;
+  let prog = 0, target = 0, mode = 'scrub', playing = false, playFrom = 0, playTo = 1, playT = 0;
+  const PLAY_DUR = 2.6;
+  function resize() { const f = Demo.fit(cv); W = f.w; H = f.h; DPR = cv.width / W; pattern = ctx.createPattern(grainTile, 'repeat'); drawFilm(); }
+
+  const toastEl = document.getElementById('toast'); let toastT = 0;
+  const toast = () => { toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 1500); };
+
+  const playBtn = document.getElementById('play');
+  function play() {
+    if (playing) { toast(); return; }
+    playFrom = prog; playTo = prog < .5 ? 1 : 0; playT = 0; playing = true;
+    if (Demo.reduced) { prog = target = playTo; playing = false; }
+  }
+  playBtn.addEventListener('click', play);
+
+  // wheel: only taken while there is something left to scrub, so the sheet scrolls on at either end
+  stage.addEventListener('wheel', e => {
+    const d = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? H : 1);
+    if (mode === 'timed') {
+      if (playing) { e.preventDefault(); toast(); }
+      else if ((d > 0 && prog < .5) || (d < 0 && prog >= .5)) { e.preventDefault(); play(); }
+      return;
+    }
+    if ((d > 0 && target < 1) || (d < 0 && target > 0)) { e.preventDefault(); target = clamp(target + d / 900); }
+  }, { passive: false });
+
+  // touch: decide on the first move. Sideways always scrubs. Up or down scrubs only if it can.
+  let tStart = null, tLock = 0;
+  stage.addEventListener('touchstart', e => { const t = e.touches[0]; tStart = [t.clientX, t.clientY]; tLock = 0; }, { passive: true });
+  stage.addEventListener('touchmove', e => {
+    if (!tStart || e.touches.length > 1 || mode === 'timed') return;
+    const t = e.touches[0], dx = t.clientX - tStart[0], dy = t.clientY - tStart[1];
+    if (tLock === 0 && (dx || dy)) tLock = Math.abs(dy) > Math.abs(dx) ? ((dy < 0 ? target < 1 : target > 0) ? 1 : -1) : 1;
+    if (tLock === 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  // mouse and touch drags, through the shared pointer helper
+  Demo.pointer(stage, (st, e) => {
+    if (!e) return;
+    if (mode === 'timed') { if (e.type === 'pointerdown') play(); return; }
+    if (e.type !== 'pointermove' || !st.down) return;
+    if (e.pointerType === 'touch' && tLock === -1) return;
+    target = clamp(target + (st.dx - st.dy) / (Math.min(W, H) * 1.1));
+  });
+
+  // the timeline: drag the playhead, or use the arrow keys
+  let tlDown = false;
+  const fromX = e => { const r = tl.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width); };
+  tl.addEventListener('pointerdown', e => { if (mode === 'timed') { toast(); return; } tlDown = true; tl.setPointerCapture(e.pointerId); target = prog = fromX(e); });
+  tl.addEventListener('pointermove', e => { if (tlDown) target = prog = fromX(e); });
+  tl.addEventListener('pointerup', () => { tlDown = false; });
+  tl.addEventListener('pointercancel', () => { tlDown = false; });
+  tl.addEventListener('keydown', e => {
+    if (mode === 'timed') return;
+    const k = { ArrowRight: .02, ArrowUp: .02, ArrowLeft: -.02, ArrowDown: -.02, PageUp: .1, PageDown: -.1 }[e.key];
+    if (k) { target = clamp(target + k); e.preventDefault(); }
+    if (e.key === 'Home') { target = 0; e.preventDefault(); }
+    if (e.key === 'End') { target = 1; e.preventDefault(); }
+  });
+
+  // modes
+  const mScrub = document.getElementById('mScrub'), mTimed = document.getElementById('mTimed');
+  const setMode = m => {
+    mode = m; playing = false; target = prog;
+    mScrub.setAttribute('aria-pressed', m === 'scrub'); mTimed.setAttribute('aria-pressed', m === 'timed');
+    playBtn.hidden = m !== 'timed';
+    stage.classList.toggle('timed', m === 'timed');
+    tl.classList.toggle('locked', m === 'timed');
+    document.getElementById('modeTag').textContent = m === 'scrub' ? 'Scrubbed' : 'Plays on its own';
+    document.getElementById('noteTag').textContent = m === 'scrub' ? 'Progress follows you' : 'Progress follows the clock';
+    document.getElementById('hint').textContent = m === 'scrub' ? 'Scroll or drag on the picture' : 'Press Play, then try to stop it';
+    document.getElementById('hint').classList.remove('gone');
+  };
+  mScrub.addEventListener('click', () => setMode('scrub'));
+  mTimed.addEventListener('click', () => setMode('timed'));
+
+  // ---- the loop ----
+  const pct = document.getElementById('pct'), headPct = document.getElementById('headPct');
+  let shown = -1;
+  Demo.loop((dt, now) => {
+    if (!W) return;
+    if (playing) {
+      playT += dt; const u = clamp(playT / PLAY_DUR);
+      prog = target = playFrom + (playTo - playFrom) * inOut(u);
+      if (u >= 1) playing = false;
+    } else if (Demo.reduced || tlDown) prog = target;
+    else prog += (target - prog) * (1 - Math.exp(-dt * 9));
+    if (Math.abs(prog - target) < .0005) prog = target;
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    scene(ctx, W, H, prog, Demo.reduced ? 0 : now, false);
+    ctx.globalAlpha = .7;
+    const gx = (Demo.reduced ? 0 : Math.random() * 160) | 0, gy = (Demo.reduced ? 0 : Math.random() * 160) | 0;
+    ctx.save(); ctx.translate(-gx, -gy); ctx.fillStyle = pattern; ctx.fillRect(gx, gy, W, H); ctx.restore();
+    ctx.globalAlpha = 1;
+
+    const v = Math.round(prog * 1000);
+    if (v !== shown) {
+      shown = v; const p = v / 10;
+      head.style.transform = `translateX(${prog * tl.clientWidth}px)`;
+      done.style.width = p + '%';
+      headPct.textContent = pct.textContent = Math.round(p) + '%';
+      headPct.style.transform = `translateX(${-prog * 100}%)`;
+      tl.setAttribute('aria-valuenow', Math.round(p));
+    }
+    playBtn.textContent = playing ? 'Playing' : prog < .5 ? 'Play' : 'Play back';
+    playBtn.disabled = playing;
+  });
+
+  new ResizeObserver(() => { resize(); shown = -1; }).observe(stage);
+  document.fonts.load('500 60px Syne').then(() => { drawFilm(); }, () => {});
+  // a handle for testing from the console: __scrub.set(.5)
+  window.__scrub = { set: v => { target = prog = clamp(v); }, mode: setMode, play };
+})();
+</script>
+</body>
+</html>
