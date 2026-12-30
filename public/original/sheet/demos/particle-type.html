@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particle typography, Elio cheat sheet</title>
+<!--
+  PARTICLE TYPOGRAPHY
+
+  What it shows: the name "Elio Marchetti" builds out of drifting grains, the solid letters fade in
+  underneath, and only the full stop falls on its own, bounces twice and lands where the font puts it.
+
+  How it works:
+  1. The name is drawn in Syne on a hidden canvas. Every inked pixel is a spot where a grain can land,
+     so the shape of each letter tells the grains where to go. (layout and sample below)
+  2. Each grain starts in the smoke and eases to its spot. Grains on the left leave first, so the
+     name builds like a brush stroke from left to right. (grainAt)
+  3. Just as the grains settle, the solid letters fade in underneath with a moving gradient.
+     Grains give the soft entrance, the solid type gives the crisp edge. Turn "Solid fill" off to
+     see the fuzzy edge you get from grains alone.
+  4. The gold dot is measured, not guessed. measureText(".") gives the box of the font's own period,
+     the dot drops there with real gravity and bounces twice. Each bounce keeps 40 percent of the
+     speed, so the second bounce is only a sixth as high as the first. (dropAt)
+  Resize the window and everything is measured again, so the dot still lands on the right spot.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  main { max-width: 1100px; margin: 0 auto; }
+  html.solo body { overflow: auto; min-height: 100vh; display: flex; align-items: center; padding: clamp(14px, 4vw, 48px) clamp(12px, 3vw, 32px); }
+  html.solo main { width: 100%; }
+  /* no drag gesture here, so a vertical swipe on a phone still scrolls the sheet */
+  #stage { touch-action: pan-y; cursor: crosshair; }
+  #spot { opacity: 0; transition: opacity .4s; top: 34px; left: 14px; text-transform: none; letter-spacing: .06em; }
+  #spot.on { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <canvas aria-label="The name Elio Marchetti forming from grains of pigment"></canvas>
+    <span class="tag tl">Syne 500 <b id="count">0</b> grains</span>
+    <span class="tag" id="spot">measureText(".") <b id="spotxy"></b></span>
+    <span class="hint">Brush over the name</span>
+  </div>
+  <div class="bar">
+    <button class="chip" id="replay" type="button">Replay</button>
+    <button class="chip" id="solid" type="button" aria-pressed="true">Solid fill</button>
+    <button class="chip" id="showspot" type="button" aria-pressed="false">Show landing spot</button>
+    <span class="sep"></span>
+    <span class="read" id="clock">0.0 s</span>
+  </div>
+</main>
+<script src="demo.js"></script>
+<script>
+(() => {
+  if (top === self) document.documentElement.classList.add('solo');
+  const stage = document.getElementById('stage');
+  const cv = stage.querySelector('canvas');
+  const ctx = cv.getContext('2d');
+  const INK = [235, 231, 222];
+  const GOLD = '#ffbe3b';
+  Demo.hint(stage.querySelector('.hint'), stage);
+
+  // A small seeded random so the grains look the same every replay
+  let seed = 7;
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const smooth = (a, b, v) => { const x = clamp((v - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  const inOut = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+
+  // Syne 500 with the page's tight tracking. The same settings are used to draw and to measure.
+  const setFont = (c, size) => {
+    c.font = `500 ${size}px Syne, Arial, sans-serif`;
+    if ('letterSpacing' in c) c.letterSpacing = (-0.045 * size).toFixed(2) + 'px';
+    c.textBaseline = 'alphabetic';
+  };
+
+  // Film grain and smoke are drawn once, then reused every frame
+  const grainTile = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'), im = g.createImageData(160, 160), d = im.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = Math.random();
+      if (r < .25) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 8 + Math.random() * 14; }
+      else if (r < .55) { d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = 18 + Math.random() * 30; }
+    }
+    g.putImageData(im, 0, 0); return c;
+  })();
+  const smokeTex = (w, h, s0) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+    let s = s0; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const lat = new Float32Array(4096); for (let i = 0; i < 4096; i++) lat[i] = r();
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = lat[(yi & 63) * 64 + (xi & 63)], b = lat[(yi & 63) * 64 + ((xi + 1) & 63)], c2 = lat[((yi + 1) & 63) * 64 + (xi & 63)], e = lat[((yi + 1) & 63) * 64 + ((xi + 1) & 63)];
+      return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + e) * u * v; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let n = 0, amp = .5, f = 1 / 34;
+      const wx = x + 18 * vn(x / 60, y / 60), wy = y + 18 * vn(x / 60 + 9, y / 60 + 4);
+      for (let o = 0; o < 5; o++) { n += vn(wx * f + o * 7.1, wy * f - o * 3.3) * amp; amp *= .5; f *= 2; }
+      const a = Math.max(0, (n - .43) / .35), i = (y * w + x) * 4;
+      d[i] = 236; d[i + 1] = 226; d[i + 2] = 210; d[i + 3] = Math.min(255, a * a * 200);
+    }
+    g.putImageData(im, 0, 0); return c;
+  };
+  const smokeA = smokeTex(260, 170, 11), smokeB = smokeTex(220, 150, 29);
+  let pattern = null;
+
+  // ---- layout and sampling ----
+  let W = 0, H = 0, DPR = 1, ready = false;
+  let lines = [], fs = 0, dot = null, N = 0, END = 4, DROP = 3;
+  let tx, ty, sx, sy, del, dur, ph, ox, oy, vx, vy, grp, arrive;
+  let groups = [[], [], []];
+  const TINTS = ['rgb(244,238,226)', 'rgb(240,220,190)', 'rgb(255,247,232)'];
+
+  function layout() {
+    const f = Demo.fit(cv); W = f.w; H = f.h; DPR = cv.width / W;
+    const m = document.createElement('canvas').getContext('2d');
+    const two = W < 560 || W / H < 1.1;
+    const words = two ? ['Elio', 'Marchetti'] : ['Elio Marchetti'];
+    setFont(m, 100);
+    const widest = Math.max(...words.map(w => m.measureText(w + '.').width));
+    fs = Math.min(.84 * W / widest * 100, (two ? .25 : .3) * H);
+    setFont(m, fs);
+    const cap = m.measureText('E').actualBoundingBoxAscent;
+    const lh = fs * .95, blockW = Math.max(...words.map(w => m.measureText(w + '.').width));
+    const x0 = (W - blockW) / 2, b0 = H * .5 - (lh * (words.length - 1) + cap) / 2 + cap;
+    lines = words.map((text, i) => ({ text, x: x0, base: b0 + i * lh, w: m.measureText(text).width }));
+
+    // Where the font puts the period: the pen position after the last word, plus the ink box of "."
+    const last = lines[lines.length - 1];
+    const pen = last.x + m.measureText(last.text + '.').width - m.measureText('.').width;
+    const p = m.measureText('.');
+    const left = pen - p.actualBoundingBoxLeft, right = pen + p.actualBoundingBoxRight;
+    const top = last.base - p.actualBoundingBoxAscent, bottom = last.base + p.actualBoundingBoxDescent;
+    dot = { pen, x: (left + right) / 2, y: (top + bottom) / 2, r: Math.min(right - left, bottom - top) / 2, base: last.base, box: [left, top, right, bottom] };
+    document.getElementById('spotxy').textContent = `x ${Math.round(dot.x)}  y ${Math.round(dot.y)}`;
+
+    // Draw the name without its period on a hidden canvas and read the inked pixels
+    const off = document.createElement('canvas'); off.width = Math.ceil(W); off.height = Math.ceil(H);
+    const o = off.getContext('2d', { willReadFrequently: true });
+    setFont(o, fs); o.fillStyle = '#fff';
+    lines.forEach(l => o.fillText(l.text, l.x, l.base));
+    const px = o.getImageData(0, 0, off.width, off.height).data, ow = off.width;
+    let ink = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] > 128) ink++;
+    const want = W < 560 ? 2600 : 3800;
+    const step = Math.max(1.2, Math.sqrt(ink / want));
+    const pts = [];
+    seed = 7;
+    lines.forEach((l, li) => {
+      const y0 = l.base - cap * 1.05, y1 = l.base + fs * .08;
+      for (let y = y0; y < y1; y += step) for (let x = l.x - 2; x < l.x + l.w + 2; x += step) {
+        const jx = x + rnd() * step, jy = y + rnd() * step;
+        const a = px[((jy | 0) * ow + (jx | 0)) * 4 + 3];
+        if (a > 90) pts.push(jx, jy, li, (jx - l.x) / l.w, (jy - y0) / (y1 - y0));
+      }
+    });
+    N = pts.length / 5;
+    tx = new Float32Array(N); ty = new Float32Array(N); sx = new Float32Array(N); sy = new Float32Array(N);
+    del = new Float32Array(N); dur = new Float32Array(N); ph = new Float32Array(N); arrive = new Float32Array(N);
+    ox = new Float32Array(N); oy = new Float32Array(N); vx = new Float32Array(N); vy = new Float32Array(N); grp = new Uint8Array(N);
+    groups = [[], [], []];
+    let latest = 0;
+    for (let i = 0; i < N; i++) {
+      const x = pts[i * 5], y = pts[i * 5 + 1], li = pts[i * 5 + 2], xn = pts[i * 5 + 3], yn = pts[i * 5 + 4];
+      tx[i] = x; ty[i] = y;
+      // Start in a soft cloud below and to the left, as if the grains rise out of the smoke
+      const a = -2.2 + rnd() * 1.6, d = (.25 + rnd() * .55) * Math.max(W, H) * .5;
+      sx[i] = x + Math.cos(a) * d - W * .12; sy[i] = y - Math.sin(a) * d * .8 + H * .18;
+      del[i] = .25 + li * .45 + .85 * xn + .2 * yn + .25 * rnd();
+      dur[i] = 1.35 + .5 * rnd();
+      ph[i] = rnd() * 6.283;
+      arrive[i] = del[i] + dur[i];
+      if (arrive[i] > latest) latest = arrive[i];
+      grp[i] = rnd() < .6 ? 0 : rnd() < .6 ? 1 : 2;
+      groups[grp[i]].push(i);
+    }
+    groups = groups.map(g => Uint32Array.from(g));
+    DROP = latest - .35;
+    END = DROP + 2.1;
+    document.getElementById('count').textContent = N.toLocaleString('en-US');
+    pattern = ctx.createPattern(grainTile, 'repeat');
+    ready = true;
+    if (Demo.reduced) t = END;
+  }
+
+  // ---- state ----
+  let t = 0, solid = true, showSpot = false;
+  const pointer = Demo.pointer(stage, () => {});
+  let lastPX = 0, lastPY = 0;
+
+  // The mean landing time at a given spot on a line, used to sweep the solid fill in behind the grains
+  const meanArrive = (li, xn) => .25 + li * .45 + .85 * xn + .1 + .125 + 1.6;
+
+  // The full stop: falls for 0.62 s, then two bounces that each keep 40 percent of the speed
+  const FALL = .62, E = .4;
+  function dropAt(tt, Hf) {
+    const b1 = 2 * E * FALL, b2 = 2 * E * E * FALL, t1 = FALL, t2 = FALL + b1, t3 = t2 + b2;
+    let h = 0, speed = 0;
+    if (tt < 0) return { h: Hf, speed: 0, squash: 0, show: false };
+    if (tt < t1) { const u = tt / t1; h = Hf * (1 - u * u); speed = u; }
+    else if (tt < t2) { const s = (tt - t1) / b1; h = Hf * E * E * 4 * s * (1 - s); speed = E * Math.abs(1 - 2 * s); }
+    else if (tt < t3) { const s = (tt - t2) / b2; h = Hf * E ** 4 * 4 * s * (1 - s); speed = E * E * Math.abs(1 - 2 * s); }
+    // a quick squash at each impact, as strong as the hit
+    let squash = 0;
+    [[t1, 1], [t2, E], [t3, E * E]].forEach(([ti, k]) => { const d = tt - ti; if (d > -.01) squash += k * Math.exp(-d * 26) * Math.cos(d * 38); });
+    return { h, speed, squash: clamp(squash, -.6, 1), show: true };
+  }
+
+  function draw(now, dt) {
+    if (!ready) return;
+    const c = ctx;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.fillStyle = '#111315'; c.fillRect(0, 0, W, H);
+    const vg = c.createRadialGradient(W * .5, H * .46, 0, W * .5, H * .5, Math.max(W, H) * .75);
+    vg.addColorStop(0, 'rgba(36,40,44,.9)'); vg.addColorStop(1, 'rgba(17,19,21,0)');
+    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+
+    // soft smoke, two layers drifting at different speeds
+    const st = Demo.reduced ? 0 : now;
+    c.globalAlpha = .2;
+    c.drawImage(smokeA, -W * .2 + Math.sin(st * .05) * W * .08, -H * .15 + Math.cos(st * .04) * H * .05, W * 1.4, H * 1.35);
+    c.globalAlpha = .14;
+    c.drawImage(smokeB, -W * .3 + Math.cos(st * .033) * W * .1, -H * .1 + Math.sin(st * .06) * H * .06, W * 1.5, H * 1.3);
+    c.globalAlpha = 1;
+
+    // solid letters, swept in from the left just behind the grains
+    if (solid) {
+      setFont(c, fs);
+      lines.forEach((l, li) => {
+        const xa = (t - .45 - (meanArrive(li, 0))) / .85, xb = (t + .3 - meanArrive(li, 0)) / .85;
+        if (xb <= 0) return;
+        const g = c.createLinearGradient(l.x + xa * l.w, 0, l.x + xb * l.w + .01, 0);
+        g.addColorStop(0, `rgba(${INK},1)`); g.addColorStop(1, `rgba(${INK},0)`);
+        c.fillStyle = g; c.fillText(l.text, l.x, l.base);
+      });
+    }
+
+    // stir: grains near the brush are pushed away, then spring back to their spot
+    const pvx = clamp((pointer.x - lastPX) / dt, -3000, 3000), pvy = clamp((pointer.y - lastPY) / dt, -3000, 3000);
+    lastPX = pointer.x; lastPY = pointer.y;
+    const R = Math.max(46, fs * .55), stir = pointer.inside;
+
+    // grains
+    c.globalCompositeOperation = 'lighter';
+    const sz = Math.max(1.1, Math.min(1.5, fs / 100));
+    for (let gi = 0; gi < 3; gi++) {
+      c.fillStyle = TINTS[gi];
+      const list = groups[gi];
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k];
+        const u = clamp((t - del[i]) / dur[i], 0, 1), e = inOut(u);
+        const loose = 1 - e;
+        // drift in the smoke while waiting, then ease to the target with a sideways swirl
+        const wob = loose * loose;
+        let x = sx[i] + (tx[i] - sx[i]) * e + wob * (Math.sin(now * .9 + ph[i]) * 22 + Math.sin(Math.PI * e) * 40 * Math.cos(ph[i]));
+        let y = sy[i] + (ty[i] - sy[i]) * e + wob * (Math.cos(now * .7 + ph[i] * 1.3) * 16 - Math.sin(Math.PI * e) * 30);
+        if (stir) {
+          const dx = x + ox[i] - pointer.x, dy = y + oy[i] - pointer.y, d2 = dx * dx + dy * dy;
+          if (d2 < R * R) { const d = Math.sqrt(d2) + .001, f = (1 - d / R) ** 2; vx[i] += (dx / d * 520 + pvx * .18) * f * dt * 6; vy[i] += (dy / d * 520 + pvy * .18) * f * dt * 6; }
+        }
+        if (ox[i] !== 0 || vx[i] !== 0 || oy[i] !== 0 || vy[i] !== 0) {
+          vx[i] += (-70 * ox[i] - 9 * vx[i]) * dt; vy[i] += (-70 * oy[i] - 9 * vy[i]) * dt;
+          ox[i] += vx[i] * dt; oy[i] += vy[i] * dt;
+          if (Math.abs(ox[i]) + Math.abs(oy[i]) + Math.abs(vx[i]) + Math.abs(vy[i]) < .02) ox[i] = oy[i] = vx[i] = vy[i] = 0;
+        }
+        x += ox[i]; y += oy[i];
+        let a = .16 + .84 * smooth(0, .35, u);
+        if (solid) a *= 1 - .78 * smooth(arrive[i] - .1, arrive[i] + .7, t);
+        if (!Demo.reduced) a *= .82 + .18 * Math.sin(now * 2.1 + ph[i] * 3);
+        c.globalAlpha = a;
+        c.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+      }
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+
+    // the full stop
+    const Hf = dot.y + dot.r * 3;
+    const d = dropAt(t - DROP, Hf);
+    if (d.show) {
+      const sxs = 1 + .32 * Math.max(0, d.squash) - .1 * d.speed, sys = 1 - .3 * Math.max(0, d.squash) + .16 * d.speed;
+      const cy = dot.y - d.h + dot.r * (1 - sys);
+      const glow = c.createRadialGradient(dot.x, cy, 0, dot.x, cy, dot.r * 5);
+      glow.addColorStop(0, 'rgba(255,190,59,.32)'); glow.addColorStop(1, 'rgba(255,190,59,0)');
+      c.fillStyle = glow; c.fillRect(dot.x - dot.r * 5, cy - dot.r * 5, dot.r * 10, dot.r * 10);
+      c.fillStyle = GOLD;
+      c.beginPath(); c.ellipse(dot.x, cy, dot.r * sxs, dot.r * sys, 0, 0, Math.PI * 2); c.fill();
+    }
+
+    // landing spot: the font's own period as a thin outline, a crosshair and the baseline
+    if (showSpot) {
+      c.strokeStyle = 'rgba(255,190,59,.85)'; c.lineWidth = 1;
+      const L = Math.max(16, dot.r * 3);
+      c.beginPath();
+      c.moveTo(dot.x - L, dot.y + .5); c.lineTo(dot.x - dot.r - 4, dot.y + .5);
+      c.moveTo(dot.x + dot.r + 4, dot.y + .5); c.lineTo(dot.x + L, dot.y + .5);
+      c.moveTo(dot.x + .5, dot.y - L); c.lineTo(dot.x + .5, dot.y - dot.r - 4);
+      c.moveTo(dot.x + .5, dot.y + dot.r + 4); c.lineTo(dot.x + .5, dot.y + L);
+      c.stroke();
+      c.setLineDash([3, 4]);
+      c.strokeStyle = 'rgba(255,190,59,.45)';
+      c.beginPath(); c.moveTo(lines[lines.length - 1].x, dot.base + .5); c.lineTo(dot.x + L * 1.6, dot.base + .5); c.stroke();
+      const [bl, bt, br, bb] = dot.box;
+      c.strokeRect(bl - .5, bt - .5, br - bl + 1, bb - bt + 1);
+      c.setLineDash([]);
+      setFont(c, fs);
+      c.strokeStyle = 'rgba(255,190,59,.6)'; c.strokeText('.', dot.pen, dot.base);
+      c.font = '400 10px "Syne Mono", monospace'; c.letterSpacing = '1px';
+      c.fillStyle = 'rgba(255,190,59,.75)';
+      c.fillText('BASELINE', lines[lines.length - 1].x, dot.base + 15);
+    }
+
+    // film grain on top, shifted every frame so it lives
+    c.globalAlpha = .7;
+    c.save(); const gx = (Demo.reduced ? 0 : Math.random() * 160) | 0, gy = (Demo.reduced ? 0 : Math.random() * 160) | 0;
+    c.translate(-gx, -gy); c.fillStyle = pattern; c.fillRect(gx, gy, W, H); c.restore();
+    c.globalAlpha = 1;
+  }
+
+  const clock = document.getElementById('clock');
+  Demo.loop((dt, now) => {
+    if (!Demo.reduced && t < END + 1) t += dt;
+    draw(now, Math.max(dt, 1 / 240));
+    clock.innerHTML = `<b>${Math.min(t, END).toFixed(1)}</b> s of ${END.toFixed(1)}`;
+  });
+
+  // ---- controls ----
+  const toggle = (btn, fn) => btn.addEventListener('click', () => { const on = btn.getAttribute('aria-pressed') !== 'true'; btn.setAttribute('aria-pressed', on); fn(on); });
+  document.getElementById('replay').addEventListener('click', () => { t = Demo.reduced ? END : 0; ox.fill(0); oy.fill(0); vx.fill(0); vy.fill(0); });
+  toggle(document.getElementById('solid'), on => { solid = on; });
+  toggle(document.getElementById('showspot'), on => { showSpot = on; document.getElementById('spot').classList.toggle('on', on); });
+
+  // Wait for Syne before reading any letter shapes, then measure again whenever the stage changes size
+  const start = () => {
+    layout();
+    let t0 = 0, size = stage.clientWidth + 'x' + stage.clientHeight;
+    new ResizeObserver(() => { const now = stage.clientWidth + 'x' + stage.clientHeight; if (now === size) return; size = now; clearTimeout(t0); t0 = setTimeout(layout, 80); }).observe(stage);
+  };
+  document.fonts.load('500 100px Syne').then(start, start);
+})();
+</script>
+</body>
+</html>

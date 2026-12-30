@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Point cloud · Elio cheat sheet</title>
+<link rel="stylesheet" href="demo.css">
+<style>
+  .stage { cursor: none; background: radial-gradient(120% 90% at 50% 45%, #191c1f 0%, var(--raw) 70%); }
+  .stage.zoom { aspect-ratio: 16 / 9; }
+  @media (max-width: 560px) { .stage.zoom { aspect-ratio: 4 / 3; } }
+  .brush { position: absolute; left: 0; top: 0; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: #fff;
+    pointer-events: none; z-index: 4; opacity: 0; transition: opacity .35s; box-shadow: 0 0 10px rgba(255, 255, 255, .5); }
+  .ring { position: absolute; left: 0; top: 0; border-radius: 50%; border: 1px dashed rgba(255, 190, 59, .38); pointer-events: none; z-index: 4; opacity: 0; transition: opacity .35s; }
+  .on { opacity: 1; }
+  .caption { font: 400 14px/1.45 var(--text); color: var(--soft); padding: 10px 2px 0; max-width: 64ch; min-height: 3em; }
+  .caption b { color: var(--ink); font-weight: 500; }
+  .caption .fix { color: var(--gold); }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="c" aria-label="Elio's portrait drawn as tens of thousands of points. Move over it to brush the points aside."></canvas>
+  <div class="loading" id="loading">Sampling the photo</div>
+  <div class="tag tl" id="tl">Point cloud</div>
+  <div class="tag tr" id="tr"></div>
+  <div class="tag bl" id="bl">Every grain remembers its home</div>
+  <div class="hint" id="hint">Move over the face</div>
+  <div class="ring" id="ring"></div>
+  <div class="brush" id="dot"></div>
+</div>
+<div class="bar" id="bar"></div>
+<p class="caption" id="caption" hidden></p>
+
+<script src="demo.js"></script>
+<script>
+(() => {
+  const Q = new URLSearchParams(location.search), MASK = Q.has('mask');
+  const stage = document.getElementById('stage'), cv = document.getElementById('c');
+  const dot = document.getElementById('dot'), ring = document.getElementById('ring');
+  const bar = document.getElementById('bar'), caption = document.getElementById('caption');
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const phone = matchMedia('(max-width: 560px)').matches;
+  if (MASK) stage.classList.add('zoom');
+  document.getElementById('hint').textContent = MASK ? (coarse ? 'Drag across the cheek' : 'Brush across the cheek') : (coarse ? 'Drag over the face' : 'Move over the face');
+  Demo.hint('#hint', stage);
+
+  // The portrait and the two eye ellipses, in the same coordinates as Elio's page:
+  // radii in portrait widths, measured from the near pupil (portrait.js, eyeDistance).
+  const IW = 640, IH = 800, PX = 0.4991 * IW, PY = 0.3966 * IH;
+  const EYES = [
+    { x: PX - .002 * IW, y: PY + .005 * IW, rx: .080 * IW, ry: .044 * IW },
+    { x: PX + .214 * IW, y: PY + .017 * IW, rx: .066 * IW, ry: .040 * IW }
+  ];
+  const eyeDistance = (x, y) => Math.sqrt(Math.min(...EYES.map(e => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2)));
+  const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+  // The three versions of the eye fix, oldest first (teach/steady-eyes/ridge.jpg on the real build).
+  const MODES = [
+    { id: 'pinned', chip: 'Irises pinned', tag: '1 · Irises pinned',
+      text: '<b>First try.</b> Only the irises are held still. Everything around them moves, so the eyes look stuck on top of a face that drifts.' },
+    { id: 'slow', chip: 'Slowed near the eyes', tag: '2 · Slowed near the eyes',
+      text: '<b>Second try.</b> Grains move less the closer they sit to an eye. The far ones catch up with the near ones and pile into a bright line under the lid.' },
+    { id: 'soft', chip: 'Soft mask', tag: '3 · Soft mask, the fix',
+      text: '<b class="fix">The fix.</b> Every grain gets its own random threshold. Near the eye a grain either stays or moves fully, so nothing piles up and the lids keep their shape.' }
+  ];
+  let mode = MASK ? 0 : 2;
+
+  const gl = cv.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+  if (!gl) { document.getElementById('loading').textContent = 'This demo needs WebGL'; return; }
+
+  const VS = `
+    attribute vec3 a; attribute vec4 col;
+    uniform vec4 view; uniform float size, time;
+    varying vec4 v;
+    void main(){
+      float s = col.a;
+      vec2 p = a.xy + vec2(sin(time*.9 + s*40.), cos(time*.7 + s*31.)) * .45 * (1. - col.g);
+      gl_Position = vec4(p.x*view.x + view.z, p.y*view.y + view.w, 0., 1.);
+      gl_PointSize = size * (1. + 1.25*a.z) * (.7 + .6*fract(s*7.31));
+      // A lifted grain grows but spreads the same light, so brushed areas do not glow.
+      float grow = 1. + 1.25*a.z;
+      v = vec4(col.rgb * (1. + .45*a.z) / (grow*grow), 1.);
+    }`;
+  const FS = `
+    precision mediump float; varying vec4 v; uniform float gain;
+    void main(){
+      vec2 q = gl_PointCoord - .5; float d = dot(q, q);
+      if (d > .25) discard;
+      float k = gain * smoothstep(.25, .05, d);
+      gl_FragColor = vec4(v.rgb * k, 1.);
+    }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog, n);
+  const uView = U('view'), uSize = U('size'), uTime = U('time'), uGain = U('gain');
+  const aA = gl.getAttribLocation(prog, 'a'), aCol = gl.getAttribLocation(prog, 'col');
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  gl.clearColor(17 / 255, 19 / 255, 21 / 255, 1);
+
+  // Sampling region: the whole portrait, or the eye band for the mask comparison.
+  const REGION = MASK ? { x0: 120, y0: 215, x1: 640, y1: 560 } : { x0: 0, y0: 0, x1: IW, y1: IH };
+  const MAX = MASK ? (phone ? 60000 : 110000) : (phone ? 42000 : 80000);
+  let N = 0, hx, hy, ox, oy, vx, vy, jx, jy, lift, mob, thr, dyn, bufA, bufC;
+  let count = MAX;
+
+  const img = new Image();
+  img.onload = build;
+  img.src = '../media/elio-portrait.webp';
+
+  function build() {
+    const c = document.createElement('canvas'); c.width = IW; c.height = IH;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, IW, IH);
+    const px = g.getImageData(0, 0, IW, IH).data;
+    hx = new Float32Array(MAX); hy = new Float32Array(MAX); ox = new Float32Array(MAX); oy = new Float32Array(MAX);
+    vx = new Float32Array(MAX); vy = new Float32Array(MAX); jx = new Float32Array(MAX); jy = new Float32Array(MAX); lift = new Float32Array(MAX); mob = new Float32Array(MAX); thr = new Float32Array(MAX);
+    dyn = new Float32Array(MAX * 3); const col = new Float32Array(MAX * 4);
+    const rw = REGION.x1 - REGION.x0, rh = REGION.y1 - REGION.y0;
+    let tries = 0;
+    while (N < MAX && tries < MAX * 60) {
+      tries++;
+      const x = REGION.x0 + Math.random() * rw, y = REGION.y0 + Math.random() * rh;
+      const i = ((y | 0) * IW + (x | 0)) * 4;
+      const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+      const lum = .2126 * r + .7152 * gg + .0722 * b;
+      // Tone comes from how many grains land in a spot, like a stipple drawing.
+      if (Math.random() > Math.pow(Math.min(1, lum * (MASK ? 1.35 : 1.5)), MASK ? 1.5 : 1.15)) continue;
+      hx[N] = x; hy[N] = y; thr[N] = .10 + .80 * Math.random();
+      const ja = Math.random() * 6.283; jx[N] = Math.cos(ja); jy[N] = Math.sin(ja);
+      // Light grains, a little of the photo's warmth kept in them.
+      // Grains toward the hair and shoulders take the page's gold rim light.
+      const m = Math.max(r, gg, b, .001), v = .62 + .38 * lum;
+      let cr = v * (r / m), cg = v * (.08 + .92 * gg / m), cb = v * (.05 + .95 * b / m);
+      const ex = (x - PX) / IW - .026, ey = ((y - PY) / IW - .018) * .91;
+      const rim = smooth(.17, .42, Math.hypot(ex, ey)) * (1 - lum) * .9;
+      cr += (1.0 - cr) * rim; cg += (.70 - cg) * rim; cb += (.36 - cb) * rim;
+      col.set([cr, cg, cb, Math.random()], N * 4);
+      N++;
+    }
+    count = N;
+    bufA = gl.createBuffer(); bufC = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, col, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufA); gl.bufferData(gl.ARRAY_BUFFER, dyn, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(aA); gl.vertexAttribPointer(aA, 3, gl.FLOAT, false, 0, 0);
+    setMode(mode);
+    controls();
+    document.getElementById('loading').remove();
+    resize(); Demo.loop(frame);
+    Demo.post();
+  }
+
+  function setMode(k) {
+    mode = k;
+    for (let i = 0; i < N; i++) {
+      const x = hx[i], y = hy[i];
+      if (MODES[k].id === 'pinned') {
+        // Only small circles over the irises are held.
+        const iris = Math.min(...EYES.map(e => Math.hypot(x - e.x, y - e.y) / (e.ry * .62)));
+        mob[i] = iris < 1 ? 0 : 1;
+      } else if (MODES[k].id === 'slow') {
+        mob[i] = smooth(.92, 2.5, eyeDistance(x, y));
+      } else {
+        const free = smooth(.92, 2.5, eyeDistance(x, y));
+        mob[i] = smooth(thr[i] - .1, thr[i] + .1, free);
+      }
+    }
+    if (MASK) {
+      document.getElementById('tl').innerHTML = MODES[k].tag.replace(/^(\d)/, '<b>$1</b>');
+      caption.innerHTML = MODES[k].text;
+      bar.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.mode === k)));
+    }
+  }
+
+  // Layout: portrait space to the stage.
+  let W = 1, H = 1, S = 1, offX = 0, offY = 0, dpr = 1;
+  function resize() {
+    const f = Demo.fit(cv, 2); W = f.w; H = f.h; dpr = f.dpr;
+    if (MASK) {
+      const cx = 395, cy = 378, span = phone ? 380 : 500;
+      S = W / span; offX = W / 2 - cx * S; offY = H / 2 - cy * S;
+    } else {
+      S = Math.min(H / IH * 1.02, W / IW); offX = W / 2 - IW * S / 2 + (phone ? 0 : W * .02); offY = H - IH * S + H * .02;
+    }
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform4f(uView, 2 * S / W, -2 * S / H, 2 * offX / W - 1, 1 - 2 * offY / H);
+    gl.uniform1f(uSize, (MASK ? 1.9 : 1.45) * dpr * Math.max(.8, Math.min(1.4, S / (MASK ? 2 : .62))));
+    gl.uniform1f(uGain, MASK ? .42 : .5);
+    ring.style.width = ring.style.height = (SIG * 2.6 * S) + 'px';
+    ring.style.margin = (-SIG * 1.3 * S) + 'px 0 0 ' + (-SIG * 1.3 * S) + 'px';
+  }
+  new ResizeObserver(() => { if (N) resize(); }).observe(stage);
+
+  // The brush, in portrait pixels.
+  const SIG = MASK ? 34 : 46;
+  const brush = { x: -1e4, y: -1e4, vx: 0, vy: 0, on: 0, user: false, last: 0 };
+  let userX = 0, userY = 0, userOn = false, lastUser = -1e9;
+  Demo.pointer(stage, st => {
+    userX = (st.x - offX) / S; userY = (st.y - offY) / S;
+    userOn = coarse ? st.down : st.inside;
+    if (userOn) lastUser = performance.now();
+  });
+
+  // A scripted stroke plays until someone touches, and again after a quiet spell.
+  const PATH = MASK
+    ? [[285, 480], [305, 410], [335, 362], [395, 345], [455, 352], [505, 395], [535, 465]]
+    : [[210, 600], [270, 520], [330, 470], [400, 500], [460, 470], [500, 560], [430, 640], [320, 630], [250, 570]];
+  const PATH_T = MASK ? 3.2 : 4.2, REST = MASK ? 1.6 : 3.2;
+  const cat = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return .5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); };
+  function along(u) {
+    const n = PATH.length - 1, f = Math.min(n - 1e-6, u * n), i = Math.floor(f), t = f - i;
+    const P = k => PATH[Math.max(0, Math.min(n, k))];
+    return [cat(P(i - 1)[0], P(i)[0], P(i + 1)[0], P(i + 2)[0], t), cat(P(i - 1)[1], P(i)[1], P(i + 1)[1], P(i + 2)[1], t)];
+  }
+  let autoClock = MASK ? -.4 : -1.1;
+
+  let scatter = 0;
+  function frame(dt, t) {
+    gl.uniform1f(uTime, t);
+    const now = performance.now();
+    const idle = now - lastUser > 4500;
+    let tx, ty, on;
+    if (userOn) { tx = userX; ty = userY; on = 1; autoClock = -REST; }
+    else if (idle && !Demo.reduced) {
+      autoClock += dt;
+      const u = autoClock / PATH_T;
+      if (u >= 0 && u <= 1) { [tx, ty] = along(.5 - .5 * Math.cos(Math.PI * u)); on = 1; }
+      else { on = 0; if (u > 1 + REST / PATH_T) autoClock = 0; }
+    } else on = 0;
+    if (on) {
+      if (!brush.on) { brush.x = tx; brush.y = ty; brush.vx = brush.vy = 0; }
+      const nvx = (tx - brush.x) / Math.max(dt, 1e-3), nvy = (ty - brush.y) / Math.max(dt, 1e-3);
+      const k = Math.min(1, dt * 14); brush.vx += (nvx - brush.vx) * k; brush.vy += (nvy - brush.vy) * k;
+      brush.x = tx; brush.y = ty;
+    } else { brush.vx *= .8; brush.vy *= .8; }
+    brush.on += ((on ? 1 : 0) - brush.on) * Math.min(1, dt * (on ? 10 : 4));
+    dot.classList.toggle('on', !!on); ring.classList.toggle('on', !!on);
+    if (on) { const cx = brush.x * S + offX, cy = brush.y * S + offY; dot.style.transform = ring.style.transform = `translate(${cx}px, ${cy}px)`; }
+    step(dt);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufA); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dyn.subarray(0, count * 3));
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.POINTS, 0, count);
+  }
+
+  // Grains turn around the brush. Each ring of grains turns as a whole, so on its own the stroke never piles them up.
+  // The eye mask scales how far each grain may turn (mob), and that is where a pile-up can start.
+  let spin = 1;
+  function step(dt) {
+    const K = 34, C = 7.6, inv = 1 / (2 * SIG * SIG), cut = (SIG * 3.4) ** 2;
+    const ANG = MASK ? 2.0 : 1.7, JIT = MASK ? 3 : 7;
+    const bx = brush.x, by = brush.y, b = brush.on;
+    if (Math.abs(brush.vx) > 40) spin = brush.vx > 0 ? 1 : -1;
+    const decay = Math.exp(-dt * 2.6);
+    for (let i = 0; i < count; i++) {
+      let tx = 0, ty = 0, L = 0;
+      if (b > .01) {
+        const dx = hx[i] - bx, dy = hy[i] - by, d2 = dx * dx + dy * dy;
+        if (d2 < cut) {
+          const w = Math.exp(-d2 * inv) * b * mob[i], th = ANG * w * spin, c = Math.cos(th), s = Math.sin(th);
+          tx = dx * c - dy * s - dx + jx[i] * w * JIT;
+          ty = dx * s + dy * c - dy + jy[i] * w * JIT;
+          L = w;
+        }
+      }
+      if (scatter > 0 && mob[i] > 0) { const a = Math.random() * 6.283, s = scatter * (300 + 900 * Math.random()); vx[i] += Math.cos(a) * s; vy[i] += Math.sin(a) * s; }
+      vx[i] += (K * (tx - ox[i]) - C * vx[i]) * dt;
+      vy[i] += (K * (ty - oy[i]) - C * vy[i]) * dt;
+      ox[i] += vx[i] * dt; oy[i] += vy[i] * dt;
+      const l = lift[i] * decay; lift[i] = L > l ? L : l;
+      const j = i * 3; dyn[j] = hx[i] + ox[i]; dyn[j + 1] = hy[i] + oy[i]; dyn[j + 2] = lift[i];
+    }
+    scatter = 0;
+  }
+
+  function controls() {
+    const fmt = n => n.toLocaleString('en-US');
+    if (MASK) {
+      MODES.forEach((m, k) => {
+        const b = document.createElement('button'); b.className = 'chip'; b.dataset.mode = k; b.textContent = m.chip;
+        b.setAttribute('aria-pressed', String(k === mode));
+        b.onclick = () => { setMode(k); autoClock = -.2; lastUser = -1e9; };
+        bar.append(b);
+      });
+      const sep = document.createElement('span'); sep.className = 'sep'; bar.append(sep);
+      const r = document.createElement('button'); r.className = 'chip'; r.textContent = 'Replay the stroke';
+      r.onclick = () => { autoClock = -.2; lastUser = -1e9; }; bar.append(r);
+      caption.hidden = false;
+      document.getElementById('bl').textContent = 'Same stroke each time';
+      setMode(mode);
+    } else {
+      document.getElementById('tr').innerHTML = '<b id="n">' + fmt(count) + '</b> grains';
+      const f = document.createElement('label'); f.className = 'field';
+      f.innerHTML = '<span>Grains</span><input class="range" type="range" min="2000" max="' + N + '" step="1000" value="' + N + '" aria-label="Number of grains">';
+      const input = f.querySelector('input');
+      input.oninput = () => { count = Math.min(N, +input.value); document.getElementById('n').textContent = fmt(count); };
+      const s = document.createElement('button'); s.className = 'chip'; s.textContent = 'Scatter them';
+      s.onclick = () => { scatter = 1; };
+      bar.append(f, s);
+    }
+  }
+})();
+</script>
+</body>
+</html>

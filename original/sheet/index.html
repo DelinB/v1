@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elio cheat sheet · Every technique and prompt from the video</title>
+<meta name="description" content="The starter prompt and every technique from Elio’s living portfolio, built with GPT-6.3 Astra in Codex. Plain definitions, clips from the final page, live demos, prompts to copy and the skills behind the details.">
+<meta name="theme-color" content="#111315">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@400..700&family=Syne+Mono&family=Familjen+Grotesk:wght@400..600&display=swap">
+<style>
+/* Elio cheat sheet. Same tokens as Elio's page (palette 2, Signal type). */
+:root {
+  --ground: #1c1f22; --raw: #111315; --card: #181b1e; --ink: #ebe7de; --soft: #b9b4aa; --mute: #8e8a81; --rule: rgba(235, 231, 222, .14); --rule2: rgba(235, 231, 222, .24);
+  --gold: #ffbe3b; --gold-soft: rgba(255, 190, 59, .14); --breeze: #a9ceff; --po20: #e2661c;
+  --disp: "Syne", Arial, sans-serif; --text: "Familjen Grotesk", Arial, sans-serif; --mono: "Syne Mono", ui-monospace, Menlo, monospace;
+  --ease: cubic-bezier(.19, .86, .22, 1); --pad: 40px; --max: 1200px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--raw); color: var(--ink); font: 400 17px/1.55 var(--text); -webkit-font-smoothing: antialiased; padding-top: 62px; }
+::selection { background: var(--gold); color: var(--raw); }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+img, video { max-width: 100%; display: block; }
+h1, h2, h3, h4 { font-family: var(--disp); font-weight: 500; letter-spacing: -.045em; line-height: .96; margin: 0; }
+p { margin: 0; }
+.dot { color: var(--gold); }
+.kick { font: 400 12px/1.25 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin: 0 0 12px; }
+.lede { font-size: 20px; line-height: 1.5; color: var(--soft); max-width: 62ch; }
+.lede.small { font-size: 18px; }
+
+/* top bar */
+.bar { position: fixed; z-index: 50; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px; height: 62px;
+  padding: 0 max(var(--pad), calc((100vw - var(--max)) / 2 + var(--pad))); background: rgba(17, 19, 21, .78);
+  backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border-bottom: 1px solid var(--rule); }
+.mark { font: 500 24px/1 var(--disp); letter-spacing: -.05em; text-decoration: none; }
+.mark i { font-style: normal; color: var(--gold); }
+.bar-kick { font: 400 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.bar-links { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+.bar-links a { text-decoration: none; color: var(--soft); transition: color .2s; }
+.bar-links a:hover { color: var(--ink); }
+.bar-links a:last-child { color: var(--gold); }
+
+/* hero */
+.top, main, .end { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad); }
+.hero { padding: 88px 0 44px; }
+h1 { font-size: clamp(46px, 7.4vw, 108px); max-width: 14ch; margin-bottom: 30px; }
+h1 em { font-style: normal; color: var(--gold); }
+.stats { list-style: none; padding: 0; margin: 40px 0 0; display: flex; flex-wrap: wrap; gap: 14px 44px; }
+.stats li { display: flex; align-items: baseline; gap: 10px; }
+.stats b { font: 500 44px/1 var(--disp); letter-spacing: -.04em; }
+.stats span { font: 400 12px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+
+/* clips and stills */
+.clip { margin: 0; }
+.clip .frame { position: relative; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--rule); }
+.clip video, .clip img { width: 100%; height: auto; }
+.clip .live { position: absolute; top: 12px; left: 12px; font: 400 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink);
+  background: rgba(17, 19, 21, .66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 7px 10px 7px 22px; border-radius: 999px; border: 1px solid var(--rule); }
+.clip .live::before { content: ""; position: absolute; left: 10px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--gold); }
+.clip figcaption { font-size: 15px; line-height: 1.45; color: var(--soft); padding: 12px 2px 0; }
+.clip figcaption b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--gold); color: var(--raw);
+  font: 600 11px/1 var(--disp); margin: 0 4px 0 6px; transform: translateY(-1px); }
+.clip figcaption b:first-child { margin-left: 0; }
+.clip-wide .frame { border-radius: 14px; }
+.top > .clip { margin-bottom: 20px; }
+.checker { background: conic-gradient(#2b2e32 25%, #212427 0 50%, #2b2e32 0 75%, #212427 0) 0 0 / 22px 22px; }
+.cutout .frame { aspect-ratio: 16 / 11; display: grid; place-items: center; }
+.cutout .frame img { width: auto; height: 92%; }
+.tq-media .clip + .clip { margin-top: 26px; }
+
+/* start here */
+.start { padding: 96px 0 40px; border-top: 1px solid var(--rule); }
+.start-head h2, .toc-head h2 { font-size: clamp(40px, 5.4vw, 72px); margin-bottom: 18px; }
+.start-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 26px; margin-top: 36px; align-items: start; }
+.how { padding: 24px 24px 22px; border: 1px solid var(--rule); border-radius: 14px; }
+.how h3 { font-size: 26px; margin-bottom: 16px; }
+.how ol { margin: 0; padding: 0; list-style: none; counter-reset: h; display: grid; gap: 14px; }
+.how li { counter-increment: h; position: relative; padding-left: 34px; font-size: 16px; color: var(--soft); }
+.how li::before { content: counter(h); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--rule2); display: grid; place-items: center; font: 400 11px/1 var(--mono); color: var(--ink); }
+.how li b { color: var(--ink); font-weight: 500; }
+.how li a { color: var(--gold); }
+.how-sponsor { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 15px; color: var(--soft); }
+.how-sponsor span { display: inline-block; font: 400 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--raw); background: var(--soft); padding: 4px 6px; border-radius: 4px; margin-right: 6px; transform: translateY(-2px); }
+.how-sponsor a { color: var(--gold); }
+
+/* prompt cards */
+.pc { position: relative; background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px 18px; }
+.pc + .pc, .pc + .more, .more + .pc { margin-top: 16px; }
+.pc header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.pc-tag { font: 400 10.5px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 190, 59, .5); padding: 5px 8px; border-radius: 999px; }
+.pc-extra .pc-tag, .pc-recipe .pc-tag { color: var(--breeze); border-color: rgba(169, 206, 255, .45); }
+.pc-starter { border-color: rgba(255, 190, 59, .36); background: linear-gradient(180deg, rgba(255, 190, 59, .06), transparent 40%), var(--card); }
+.pc-tool { font: 400 11px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.pc h4 { font-size: 22px; letter-spacing: -.035em; line-height: 1.1; margin-bottom: 10px; }
+.pc-text { font-size: 16.5px; line-height: 1.58; color: var(--ink); }
+.pc-text p + p { margin-top: .8em; }
+.pc-text mark { background: var(--gold-soft); color: var(--gold); padding: 0 3px; border-radius: 3px; }
+.pc-note { font-size: 13.5px; color: var(--mute); margin-top: 10px; }
+.copy { appearance: none; margin-top: 14px; border: 0; cursor: pointer; background: var(--gold); color: var(--raw); font: 500 14px/1 var(--text); padding: 11px 16px; border-radius: 999px; transition: transform .2s var(--ease), background .2s; }
+.copy:hover { transform: translateY(-1px); }
+.copy:active { transform: translateY(1px); }
+.copy.done { background: var(--ink); }
+.copy:focus-visible, .more summary:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+details.more { border: 1px dashed var(--rule2); border-radius: 14px; padding: 0 16px; }
+details.more summary { cursor: pointer; list-style: none; padding: 14px 0; font: 400 12px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary::before { content: "+"; display: inline-block; width: 18px; }
+details.more[open] summary::before { content: "−"; }
+details.more summary span { display: block; color: var(--mute); letter-spacing: .06em; margin: 4px 0 0 18px; }
+details.more[open] { padding-bottom: 16px; }
+details.more .pc { background: var(--raw); }
+
+.watch { margin-top: 18px; padding: 4px 0 4px 18px; border-left: 2px solid var(--gold); }
+.watch b { display: block; font: 400 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-weight: 400; margin-bottom: 6px; }
+.watch p { font-size: 16px; color: var(--soft); }
+
+/* table of contents */
+.toc { padding: 80px 0 30px; border-top: 1px solid var(--rule); margin-top: 60px; }
+.toc ol { list-style: none; padding: 0; margin: 34px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.toc a { display: flex; align-items: baseline; gap: 14px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 12px; text-decoration: none; transition: border-color .2s, background .2s; height: 100%; }
+.toc a:hover { border-color: var(--gold); background: var(--gold-soft); }
+.toc .n { font: 400 12px/1 var(--mono); color: var(--gold); letter-spacing: .08em; }
+.toc .t { font: 500 19px/1.15 var(--disp); letter-spacing: -.03em; }
+
+/* technique sections */
+.tq, .artwork { padding: 100px 0 30px; border-top: 1px solid var(--rule); margin-top: 60px; }
+.tq-head { display: flex; align-items: flex-end; gap: 26px; }
+.num { font: 500 clamp(64px, 9vw, 132px)/.78 var(--disp); letter-spacing: -.06em; color: var(--gold); }
+.tq h2, .artwork h2 { font-size: clamp(42px, 5.8vw, 82px); }
+.tq-head .kick { margin-bottom: 14px; }
+.def { font-size: 23px; line-height: 1.45; color: var(--ink); max-width: 60ch; margin: 34px 0 40px; }
+.tq-grid { display: grid; grid-template-columns: 1.18fr 1fr; gap: 30px; align-items: start; }
+.tq-solo { grid-template-columns: minmax(0, 760px); }
+.tq:target h2 { color: var(--gold); }
+
+/* demo block */
+.demo { margin-top: 44px; padding: 20px; border: 1px solid var(--rule); border-radius: 16px; background: linear-gradient(180deg, rgba(235, 231, 222, .025), transparent 30%); }
+.demo-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.demo-top .kick { margin: 0; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+.demo-top .kick i { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px var(--gold-soft); }
+.demo-top a { font: 400 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); text-decoration: none; }
+.demo-top a:hover { color: var(--gold); }
+.demo iframe { display: block; width: 100%; border: 0; background: var(--raw); border-radius: 10px; transition: height .3s var(--ease); }
+.demo-what { font-size: 15.5px; color: var(--soft); margin-top: 12px; max-width: 70ch; }
+
+/* artwork */
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+.art { border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; background: var(--card); display: flex; flex-direction: column; }
+.art-img { height: 250px; display: grid; place-items: center; padding: 16px; }
+.art-img img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.art-body { flex: 1; align-content: start; }
+
+/* measured numbers */
+.facts { border: 1px solid var(--rule); border-radius: 14px; padding: 22px 22px 18px; background: var(--card); }
+.facts dl { margin: 6px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
+.facts dl div { border-top: 1px solid var(--rule); padding-top: 12px; }
+.facts dt { font: 400 11px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+.facts dd { margin: 6px 0 4px; font: 500 38px/1 var(--disp); letter-spacing: -.04em; color: var(--ink); }
+.facts small { display: block; font-size: 13.5px; color: var(--mute); line-height: 1.4; }
+.facts-note { margin-top: 16px; font-size: 13.5px; color: var(--mute); }
+.art-body { padding: 16px 16px 14px; display: grid; gap: 4px; }
+.art h4 { font-size: 22px; }
+.art-meta { font: 400 11px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin-bottom: 8px; }
+.art details.more { border-style: solid; }
+.art details.more .pc h4 { display: none; }
+
+/* footer */
+.end { padding-top: 100px; padding-bottom: 80px; border-top: 1px solid var(--rule); margin-top: 60px; }
+.end-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; margin-top: 44px; }
+.end h2 { font-size: clamp(42px, 5.6vw, 78px); margin-bottom: 18px; }
+.end-grid > div > p { font-size: 19px; color: var(--soft); max-width: 46ch; }
+.end-notes { display: grid; gap: 12px; align-content: start; font-size: 15px; color: var(--mute); }
+.end-notes a { color: var(--soft); }
+
+/* skill cards (round 2) */
+.sk { position: relative; background: var(--card); border: 1px solid rgba(169, 206, 255, .28); border-radius: 14px; padding: 18px 20px 16px; }
+.pc + .sk, .sk + .pc, .more + .sk { margin-top: 16px; }
+.sk header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+.sk .pc-tag { color: var(--breeze); border-color: rgba(169, 206, 255, .45); }
+.sk header .pc-tool { text-decoration: none; }
+.sk header .pc-tool:hover { color: var(--breeze); }
+.sk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.sk li + li { border-top: 1px solid var(--rule); padding-top: 14px; }
+.sk-name { display: inline-block; font: 400 15px/1.2 var(--mono); letter-spacing: .02em; color: var(--ink); text-decoration: none; margin-bottom: 6px; overflow-wrap: anywhere; }
+.sk-name:hover { color: var(--breeze); }
+.sk li p { font-size: 15.5px; line-height: 1.5; color: var(--soft); }
+.sk .sk-use { margin-top: 6px; color: var(--ink); }
+.sk .sk-use span { font: 400 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--breeze); margin-right: 6px; }
+.watch p a { color: var(--gold); }
+
+/* skills used */
+.skills { padding: 100px 0 30px; border-top: 1px solid var(--rule); margin-top: 60px; }
+.skills h2 { font-size: clamp(42px, 5.8vw, 82px); }
+.sk-repo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; margin: 0 0 30px; }
+.sk-repo a { font: 500 22px/1.2 var(--disp); letter-spacing: -.03em; color: var(--breeze); text-decoration: none; }
+.sk-repo a:hover { text-decoration: underline; }
+.sk-repo span { font: 400 12px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+.sk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.skg { border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px 8px; background: var(--card); }
+.skg h3 { font-size: 24px; margin-bottom: 8px; }
+.skg ul { list-style: none; margin: 0; padding: 0; }
+.skg li { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.skg li .sk-name { margin: 0; grid-column: 1; }
+.skg li span { grid-column: 1; font-size: 14.5px; line-height: 1.45; color: var(--soft); }
+.skg .sk-where { grid-column: 2; grid-row: 1 / span 2; align-self: start; font: 400 11px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); text-decoration: none; text-align: right; max-width: 15ch; }
+.skg .sk-where:hover { color: var(--gold); }
+
+@media (max-width: 980px) {
+  .tq-grid, .start-grid, .end-grid, .sk-grid { grid-template-columns: 1fr; }
+  .bar-kick { display: none; }
+}
+@media (max-width: 620px) {
+  :root { --pad: 18px; }
+  body { font-size: 16px; padding-top: 54px; }
+  html { scroll-padding-top: 64px; }
+  .bar { height: 54px; gap: 12px; }
+  .bar-links { gap: 14px; font-size: 13.5px; }
+  .bar-links a:nth-child(n+3) { display: none; }
+  .hero { padding: 54px 0 30px; }
+  h1 { font-size: 44px; }
+  .lede { font-size: 17.5px; }
+  .stats { gap: 12px 26px; }
+  .stats b { font-size: 34px; }
+  .start { padding-top: 64px; }
+  .tq, .artwork, .skills { padding-top: 64px; margin-top: 40px; }
+  .skills h2 { font-size: 40px; }
+  .sk { padding: 16px 15px 14px; }
+  .skg { padding: 16px 15px 6px; }
+  .skg li { grid-template-columns: 1fr; }
+  .skg .sk-where { grid-column: 1; grid-row: auto; text-align: left; max-width: none; margin-top: 4px; }
+  .tq-head { gap: 16px; }
+  .num { font-size: 60px; }
+  .tq h2, .artwork h2 { font-size: 40px; }
+  .def { font-size: 18.5px; margin: 22px 0 28px; }
+  .pc { padding: 16px 15px; }
+  .pc-text { font-size: 15.5px; }
+  .demo { padding: 12px; margin-top: 32px; border-radius: 14px; }
+  .demo-top a { font-size: 11px; }
+  .toc { padding-top: 56px; }
+  .toc ol { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .toc a { padding: 12px; gap: 10px; flex-direction: column; }
+  .toc .t { font-size: 16.5px; }
+  .facts dd { font-size: 30px; }
+  .facts dl { gap: 14px; }
+  .clip figcaption { font-size: 14px; }
+  .end { padding-top: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition-duration: .01ms !important; } }
+
+</style>
+</head>
+<body>
+<header class="top">
+  <nav class="bar" aria-label="Sheet">
+    <a class="mark" href="#top" aria-label="Elio cheat sheet, top">Elio<i>.</i></a>
+    <span class="bar-kick">Free cheat sheet · from my video</span>
+    <span class="bar-links"><a href="#starter">Starter prompt</a><a href="#techniques">Techniques</a><a href="#skills">Skills</a><a href="#artwork">Artwork</a><a href="https://threeui.com" target="_blank" rel="sponsored noopener">ThreeUI ↗</a></span>
+  </nav>
+  <div class="hero" id="top">
+    <p class="kick">How I built a living portfolio with Astra 6.3</p>
+    <h1>Every trick on Elio’s page, <em>and the prompt</em> to try it<span class="dot">.</span></h1>
+    <p class="lede">I redesigned this portfolio in a day with GPT-6.3 Astra in Codex, then polished it with seven rounds of notes. Here’s my starter prompt, then every technique from the video in plain words. Each one has a clip from the final page, most have a demo you can play with or a prompt you can copy, and the new details name the skill behind them.</p>
+    <ul class="stats">
+      <li><b>25</b><span>techniques</span></li>
+      <li><b>19</b><span>prompts from the video</span></li>
+      <li><b>13</b><span>live demos</span></li>
+      <li><b>18</b><span>skills named</span></li>
+      <li><b>8</b><span>artwork recipes</span></li>
+    </ul>
+  </div>
+  <figure class="clip clip-wide">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="1920" height="400" poster="clips/heroes.jpg" aria-label="The three heroes Astra built from the starter prompt: Plume, Eclipse and Tide."><source src="clips/heroes.mp4" type="video/mp4"></video>
+  <span class="live">Three working heroes</span></div>
+  <figcaption>The three heroes Astra built from the starter prompt: Plume, Eclipse and Tide.</figcaption>
+</figure>
+</header>
+
+<main>
+<section class="start" id="starter">
+  <div class="start-head"><p class="kick">Start here</p><h2>The starter prompt<span class="dot">.</span></h2>
+  <p class="lede small">Replace the three details in brackets with your own and paste it into Codex or Claude Code. Pick one hero, then come back here for each effect you want.</p></div>
+  <div class="start-grid">
+    <article class="pc pc-starter">
+  <header><span class="pc-tag">Starter prompt</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>An interactive portfolio, three heroes first</h4>
+  <div class="pc-text"><p>Design an interactive portfolio for <mark>[name]</mark>, a <mark>[creative role]</mark> who works with <mark>[material]</mark>. Make it feel like stepping inside their work. Start with three working hero options using the same headline and colours. In one, let grains of pigment form the name against drifting smoke. Turn the final dot into a guide that follows the scroll from the artist’s hand into their work. Show me the first transition in each version and let me choose before building the rest.</p><p>After I choose, extend the idea into a gallery of five projects, a walkthrough of one project, a short bio and a contact section. Give each project a signature colour. Use my own artwork, keep the text readable and make every project easy to reach without scrolling through the whole experience. Test on desktop and phone layouts. Include a simpler version for people who prefer reduced motion.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+    <aside class="how">
+      <h3>How I ran it</h3>
+      <ol>
+        <li><b>The code.</b> GPT-6.3 Astra in Codex, one section at a time. I’d polish a section, scroll through it and go back with the next idea.</li>
+        <li><b>Elio himself.</b> The image generator built into Codex. The close-up first, then the shot of him sketching with the close-up as reference.</li>
+        <li><b>The objects.</b> Nano Banana 3 in Higgsfield, for the vase, the other four project prints, the sailboat and the rooftops. Everything else is drawn in code.</li>
+        <li><b>The polish.</b> Codex again, with skills from <a href="#skills">Meng To’s skills library</a>. Before every round of notes it read the list and picked the ones that fit.</li>
+      </ol>
+      <p class="how-sponsor"><span>Sponsor</span> The paintbrush cursor started on <a href="https://threeui.com" target="_blank" rel="sponsored noopener">ThreeUI ↗</a>, a library of creative Three.js work. With Pro you can copy a piece’s full code or its prompt and remix it in Codex or Claude Code.</p>
+    </aside>
+  </div>
+</section>
+
+<nav class="toc" id="techniques" aria-label="Techniques">
+  <div class="toc-head"><p class="kick">The techniques</p><h2>In the order the video shows them<span class="dot">.</span></h2></div>
+  <ol><li><a href="#hero-section"><span class="n">01</span><span class="t">Hero section</span></a></li><li><a href="#particle-typography"><span class="n">02</span><span class="t">Particle typography</span></a></li><li><a href="#gold-drop"><span class="n">03</span><span class="t">A drop on the button</span></a></li><li><a href="#scroll-scrubbing"><span class="n">04</span><span class="t">Scroll scrubbing</span></a></li><li><a href="#pointer-repel"><span class="n">05</span><span class="t">Pointer repel</span></a></li><li><a href="#layered-drift"><span class="n">06</span><span class="t">Layered drift</span></a></li><li><a href="#object-handoff"><span class="n">07</span><span class="t">Object handoff</span></a></li><li><a href="#light-behind"><span class="n">08</span><span class="t">Light behind the subject</span></a></li><li><a href="#point-cloud"><span class="n">09</span><span class="t">Point cloud</span></a></li><li><a href="#soft-mask"><span class="n">10</span><span class="t">Soft mask</span></a></li><li><a href="#image-cutout"><span class="n">11</span><span class="t">Image cutout</span></a></li><li><a href="#parallax"><span class="n">12</span><span class="t">Parallax</span></a></li><li><a href="#camera-orbit"><span class="n">13</span><span class="t">Camera orbit</span></a></li><li><a href="#particle-dissolve"><span class="n">14</span><span class="t">Particle dissolve</span></a></li><li><a href="#scroll-control"><span class="n">15</span><span class="t">Scroll-driven control</span></a></li><li><a href="#transition-check"><span class="n">16</span><span class="t">Transition check</span></a></li><li><a href="#sentence-drawings"><span class="n">17</span><span class="t">Drawings that act it out</span></a></li><li><a href="#scroll-pinning"><span class="n">18</span><span class="t">Scroll pinning</span></a></li><li><a href="#geometry"><span class="n">19</span><span class="t">3D geometry</span></a></li><li><a href="#self-shadowing"><span class="n">20</span><span class="t">Self-shadowing</span></a></li><li><a href="#staggered-reveal"><span class="n">21</span><span class="t">Staggered reveal</span></a></li><li><a href="#page-weight"><span class="n">22</span><span class="t">Page weight</span></a></li><li><a href="#frame-time"><span class="n">23</span><span class="t">Frame time</span></a></li><li><a href="#performance-pass"><span class="n">24</span><span class="t">Final performance pass</span></a></li><li><a href="#prove-it"><span class="n">25</span><span class="t">Prove each change</span></a></li></ol>
+</nav>
+
+<section class="tq" id="hero-section">
+  <div class="tq-head"><span class="num">01</span><div><p class="kick">The first screen, three versions side by side</p><h2>Hero section<span class="dot">.</span></h2></div></div>
+  <p class="def">The first screen of a page. It sets the tone and gives people a reason to scroll. I asked Astra for three working versions of just this screen, and how each one flows into the next section.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip clip-wide">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="1920" height="400" poster="clips/heroes.jpg" aria-label="Plume, Eclipse and Tide. Three working heroes with the same name, type and colours. I picked Eclipse."><source src="clips/heroes.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Plume, Eclipse and Tide. Three working heroes with the same name, type and colours. I picked Eclipse.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Start with three working heroes</h4>
+  <div class="pc-text"><p>Design an interactive portfolio for a fictional painter turned web designer. Treat the letters like loose pigment. Build only the hero and the transition into the introduction. Give me three working versions with the same name, type and colours. Make each respond to my pointer and let me scroll down and back up. Keep each version so I can compare them.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Compare before you redesign</h4>
+  <div class="pc-text"><p>Keep a working copy of my original page. List the sections in order and show what you would keep, change, replace or add. Show the original and revised versions at the same width. For each new section, tell me what visitors can do there. Start with the hero and its first scroll.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Ask for working versions, not pictures of them. Scroll each one down and back up before you pick, because the transition is where they really differ.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="particle-typography">
+  <div class="tq-head"><span class="num">02</span><div><p class="kick">Elio’s name and the four tools around it</p><h2>Particle typography<span class="dot">.</span></h2></div></div>
+  <p class="def">Text made of tiny particles. You pick a font, and the shape of each letter tells the particles where to land. On the final page the brush, the pen, the palette and the tube of paint are made of the same grains as the letters.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/entrance.jpg" aria-label="The name and the four tools gather out of drifting pigment in two beats, then the gold full stop drops in and bounces."><source src="clips/entrance.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>The name and the four tools gather out of drifting pigment in two beats, then the gold full stop drops in and bounces.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Give the period weight</h4>
+  <div class="pc-text"><p>Use particle typography. Sample the real letter shapes and fill them with solid type as the grains settle. Only the final period should fall. Give it two bounces, the second much smaller, and land it at the measured punctuation position. Recheck the landing after resizing.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Time everything to one moment. On Elio’s page the lower pair of tools starts gathering about one and a half seconds in, and everything settles right as the period drops, at about three. Then keep the letters still. One thing moving reads as a detail. Everything moving reads as noise.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/particle-type.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/particle-type.html" title="Particle typography demo" loading="lazy" style="height:560px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Type your own word. The grains read the real letter shapes and land inside them, then only the full stop falls, with a smaller second bounce.</p>
+</div>
+</section>
+<section class="tq" id="gold-drop">
+  <div class="tq-head"><span class="num">03</span><div><p class="kick">The arrow under Elio’s name</p><h2>A drop on the button<span class="dot">.</span></h2></div></div>
+  <p class="def">A tiny reaction that lands on a control instead of happening behind it. Hover the arrow under Elio’s name and a bead of gold paint falls onto it, then ripples out from the tip.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="396" poster="clips/drop.jpg" aria-label="Hovering the arrow on the final page. The drop takes 400 milliseconds to fall, then the ripple spreads over 650."><source src="clips/drop.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Hovering the arrow on the final page. The drop takes 400 milliseconds to fall, then the ripple spreads over 650.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="sk">
+  <header><span class="pc-tag">Skill behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/rain-on-controls" target="_blank" rel="noopener">rain-on-controls ↗</a>
+      <p>Makes rain hit your buttons and menus, gather on their edges and drip off, instead of falling behind them.</p><p class="sk-use"><span>On Elio’s page</span> One gold drop on the arrow: 400 ms to fall, 650 ms to ripple.</p></li></ul>
+  <p class="pc-note">There’s no prompt for this one in the video. Point Codex or Claude Code at the skill and ask it to use it on one part of your page.</p>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Hold the pointer still so the ripple can read. One drop on the thing you can click is enough. Rain all over the page would hide the button it’s meant to point at.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="scroll-scrubbing">
+  <div class="tq-head"><span class="num">04</span><div><p class="kick">From the name down to Elio’s desk</p><h2>Scroll scrubbing<span class="dot">.</span></h2></div></div>
+  <p class="def">An animation tied to the scroll position. Scroll down and it plays forward, scroll up and it plays back, like dragging the playhead in a video editor.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/scrub.jpg" aria-label="I stop partway, go back up, then down again. The tools and the smoke never jump."><source src="clips/scrub.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>I stop partway, go back up, then down again. The tools and the smoke never jump.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Put the transition under the scroll wheel</h4>
+  <div class="pc-text"><p>Tie the transition to scroll position. Let me stop anywhere and reverse it without a jump. Keep the smoke moving gently while I’m still. Keep normal scrolling and give people who prefer reduced motion a readable still layout.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Stop halfway and reverse. If anything jumps or replays from the start, it is playing a timed animation, not following your scroll. Only scrub the one transition. Let the rest of the page scroll normally.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/scroll-scrub.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/scroll-scrub.html" title="Scroll scrubbing demo" loading="lazy" style="height:560px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Scroll or drag inside the frame. The scene is a timeline, and your scroll is the playhead.</p>
+</div>
+</section>
+<section class="tq" id="pointer-repel">
+  <div class="tq-head"><span class="num">05</span><div><p class="kick">The four tools around Elio’s name</p><h2>Pointer repel<span class="dot">.</span></h2></div></div>
+  <p class="def">Grains that step out of the way of your cursor. Only the ones nearest the pointer move, and each one goes back to its own place when you leave. The four tools hold about 131,000 grains on a computer and about 70,700 on a phone.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/repel.jpg" aria-label="Moving over the pen and the tube. Only the nearest grains step aside. Crossing empty space moves nothing."><source src="clips/repel.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Moving over the pen and the tube. Only the nearest grains step aside. Crossing empty space moves nothing.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="sk">
+  <header><span class="pc-tag">Skill behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/hover-particle-dissolve" target="_blank" rel="noopener">hover-particle-dissolve ↗</a>
+      <p>Breaks the spot under your cursor into tiny grains, then drifts every one back when you move away.</p><p class="sk-use"><span>On Elio’s page</span> The tools are grains already, so only the nearest ones step aside.</p></li></ul>
+  <p class="pc-note">There’s no prompt for this one in the video. Point Codex or Claude Code at the skill and ask it to use it on one part of your page.</p>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Keep the circle small. On Elio’s page it’s 28 to 54 pixels across depending on the tool, so the tool still reads while you brush it. Then cross empty space and check nothing else moves.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="layered-drift">
+  <div class="tq-head"><span class="num">06</span><div><p class="kick">The paper cards behind the tools</p><h2>Layered drift<span class="dot">.</span></h2></div></div>
+  <p class="def">Two layers that move by slightly different amounts. Each tool sits on its own paper card, and the card takes only 28 percent of the tool’s sway plus a slow drift of its own. A little light also travels around each card’s edge, one lap every 11.6, 14.3, 12.9 and 15.7 seconds, so the four never line up.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="428" poster="clips/cards.jpg" aria-label="The pen and its card, close up. The pointer goes to each corner and the two layers travel different distances."><source src="clips/cards.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>The pen and its card, close up. The pointer goes to each corner and the two layers travel different distances.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="sk">
+  <header><span class="pc-tag">Skills behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-paper-material" target="_blank" rel="noopener">3d-paper-material ↗</a>
+      <p>Builds paper in Three.js that holds up close: fibres, a torn edge, real thickness and light coming through.</p><p class="sk-use"><span>On Elio’s page</span> The four bowed paper cards behind the tools.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-feature-objects" target="_blank" rel="noopener">3d-feature-objects ↗</a>
+      <p>Gives each card its own small lit 3D object that turns when you hover and eases back.</p><p class="sk-use"><span>On Elio’s page</span> Each tool keeps its own pose on its own card.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/add-mouse-driven-orbit" target="_blank" rel="noopener">add-mouse-driven-orbit ↗</a>
+      <p>Tilts a scene toward the mouse so near and far layers shift by different amounts.</p><p class="sk-use"><span>On Elio’s page</span> Each card takes 28 percent of its tool’s sway.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/css-border-gradient" target="_blank" rel="noopener">css-border-gradient ↗</a>
+      <p>Puts a subtle gradient of light on a card’s edge so the border looks finished instead of flat.</p><p class="sk-use"><span>On Elio’s page</span> The page adds a glint that travels around each edge. The skill itself keeps the edge still.</p></li></ul>
+  <p class="pc-note">There’s no prompt for this one in the video. Point Codex or Claude Code at the skill and ask it to use it on one part of your page.</p>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Make the difference small. If the card moves almost as much as the tool, they read as one flat sticker. If it doesn’t move at all, it looks glued to the screen. And give each glint its own speed, or they pulse together like a loading animation.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="object-handoff">
+  <div class="tq-head"><span class="num">07</span><div><p class="kick">The tools flying into the eclipse</p><h2>Object handoff<span class="dot">.</span></h2></div></div>
+  <p class="def">Objects that leave one scene and arrive in the next as you scroll, and come back when you scroll up. Each tool shrinks and flies into the eclipse behind a bright curl of paint. They’re all gone by the time you’ve scrolled 61 percent of a screen.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/handoff.jpg" aria-label="Scrolling into the eclipse and back to the top. The same grains fly home and the tools rebuild."><source src="clips/handoff.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Scrolling into the eclipse and back to the top. The same grains fly home and the tools rebuild.</figcaption>
+</figure><figure class="clip still">
+  <div class="frame"><img src="media/handoff-pair.webp" alt="The same scroll point twice: thin streams on the left, wide curls of paint on the right" loading="lazy" width="694" height="220">
+  <span class="live">From the real build</span></div>
+  <figcaption><b>1</b> My first try, at 36 percent of a screen. <b>2</b> The final page at the same point. The curls spread between 1.4 and 3.3 times wider, so you can follow them.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Send objects into the centre and back</h4>
+  <div class="pc-text"><p>As I scroll, shrink each object around my headline and send it into the centre in a curl of particles I can follow. Keep part of the grains loose around the curl. When I scroll back up, bring the same grains back to the same places.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="sk">
+  <header><span class="pc-tag">Skill behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/scroll-scrubbed-object-handoff" target="_blank" rel="noopener">scroll-scrubbed-object-handoff ↗</a>
+      <p>As you scroll, an object breaks into pieces that travel to a new scene. Scroll back and they come home.</p><p class="sk-use"><span>On Elio’s page</span> The tools curl into the eclipse and fly home.</p></li></ul>
+  
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Give whatever leaves the screen a path you can follow and a way back. My first try sent the tools in as thin streams you could barely follow.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="light-behind">
+  <div class="tq-head"><span class="num">08</span><div><p class="kick">Elio at his desk</p><h2>Light behind the subject<span class="dot">.</span></h2></div></div>
+  <p class="def">A warm beam of light and slow flakes of paint, drawn behind the portrait instead of in the image. The beam is part of the page’s background, and a soft mask keeps it behind him. About a hundred flakes drift down while you read: 103 on a computer, 40 on a phone.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/light.jpg" aria-label="Elio at his desk, then the close-up. The beam comes in from the top corner and the flakes fall and turn behind him."><source src="clips/light.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Elio at his desk, then the close-up. The beam comes in from the top corner and the flakes fall and turn behind him.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Light and drift behind a portrait</h4>
+  <div class="pc-text"><p>Behind my portrait, add a warm beam of light coming in from the top corner. Draw it in the background, not in the image, and keep it behind the person. Then add about a hundred small flakes of paint drifting down slowly. Keep everything behind the subject so the face stays clear.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="sk">
+  <header><span class="pc-tag">Skills behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-sky-rays" target="_blank" rel="noopener">3d-sky-rays ↗</a>
+      <p>Draws beams of sunlight through the gaps in a 3D scene, shaped by whatever blocks the light.</p><p class="sk-use"><span>On Elio’s page</span> A lighter version: one warm beam in the background, with a soft mask that keeps it behind him.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/light-threejs-backgrounds" target="_blank" rel="noopener">light-threejs-backgrounds ↗</a>
+      <p>Builds a lit 3D background with depth that shifts a little with the mouse, while the text on top stays readable.</p><p class="sk-use"><span>On Elio’s page</span> Keeps the light behind the portrait and away from the copy.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-falling-leaves" target="_blank" rel="noopener">3d-falling-leaves ↗</a>
+      <p>Makes leaves tumble and drift down through a scene, turning face-on and edge-on as they fall.</p><p class="sk-use"><span>On Elio’s page</span> The same method with flakes of paint: 103 on a computer, 40 on a phone.</p></li></ul>
+  
+</article>
+      <aside class="watch"><b>What to watch for</b><p>If a scene feels too still, add one slow thing behind your subject, not in front of it. My reference for the light was the tea room in &lt;a href=&quot;https://threeui.com/landing-pages/kyoto-tea-loft&quot; target=&quot;_blank&quot; rel=&quot;sponsored noopener&quot;&gt;Kyoto Tea Loft on ThreeUI ↗&lt;/a&gt;.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/light.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/light.html" title="Light behind the subject demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The portrait, the beam and the flakes as separate layers. Switch between them, turn the soft mask off to see the beam spill over his face, and change how many flakes fall.</p>
+</div>
+</section>
+<section class="tq" id="point-cloud">
+  <div class="tq-head"><span class="num">09</span><div><p class="kick">Elio’s portrait, the part you can brush</p><h2>Point cloud<span class="dot">.</span></h2></div></div>
+  <p class="def">An image drawn with thousands of separate points. The code reads the brightness of the photo, skips the dark background and puts more points where the light hits his face. Each point remembers where it belongs.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/brush.jpg" aria-label="Brushing across the cheek on the final page. The grains turn aside, then settle back home."><source src="clips/brush.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Brushing across the cheek on the final page. The grains turn aside, then settle back home.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Make a portrait you can brush</h4>
+  <div class="pc-text"><p>Use this portrait as a brightness map for a point cloud. Ignore the black background. Give each particle a home position. Let my pointer lift the grains on the cheek and let them settle back when I move away. Keep the portrait readable at rest.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>The portrait has to read when nothing moves. Check it at rest first, then brush. If the face only makes sense mid-animation, there are too few grains or the bright areas aren’t getting enough of them.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/point-cloud.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/point-cloud.html" title="Point cloud demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The real portrait, sampled into grains. Move over the face to brush them, drag the slider to see how many grains the face needs, or scatter them all and watch them find their way home.</p>
+</div>
+</section>
+<section class="tq" id="soft-mask">
+  <div class="tq-head"><span class="num">10</span><div><p class="kick">Around the eyes, so the gaze holds</p><h2>Soft mask<span class="dot">.</span></h2></div></div>
+  <p class="def">A mask with a gradual edge. Along the edge some grains move and some stay put, so there is no hard line where the moving part meets the still part.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip still">
+  <div class="frame"><img src="media/ridge-strip.webp" alt="Three versions of the same cheek stroke on Elio's portrait: eyes stuck on a moving face, a bright ridge under the eyelid, and the soft mask fix" loading="lazy" width="1560" height="310">
+  <span class="live">From the real build</span></div>
+  <figcaption><b>1</b> Irises pinned, the eyes look stuck. <b>2</b> Grains slowed near the eyes, a bright ridge under the lid. <b>3</b> Soft mask, the ridge is gone.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Fix the eyes without losing the brush</h4>
+  <div class="pc-text"><p>Keep the movement on the cheek. Protect the irises and eyelids with a soft mask. Break up the edge so the grains don’t collect in a bright ring. Repeat the same brush stroke and show me the original and the fix side by side.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>If you get something like the bright line in version 2, take a screenshot right there. Circle the part that looks wrong and tell the AI what you still like about the rest.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/point-cloud.html?mask=1" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/point-cloud.html?mask=1" title="Soft mask demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The same stroke three ways. Switch between the versions and replay the stroke, or brush the cheek yourself. Version 2 is the bug, version 3 is the fix.</p>
+</div>
+</section>
+<section class="tq" id="image-cutout">
+  <div class="tq-head"><span class="num">11</span><div><p class="kick">The amber vase on Maison Verre</p><h2>Image cutout<span class="dot">.</span></h2></div></div>
+  <p class="def">An object generated on its own, with a transparent background. Then you can place it, move it and draw its shadow yourself, instead of having it stuck in one flat picture.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip still cutout">
+  <div class="frame checker"><img src="media/verre-vase.webp" alt="The amber glass vase on a checkerboard, showing real transparency through the opening" loading="lazy" width="608" height="760">
+  <span class="live">Straight out of Nano Banana 3</span></div>
+  <figcaption>Real transparency, including the hole. No floor, no shadow. Those get drawn in code.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-excerpt">
+  <header><span class="pc-tag">Saved prompt excerpt</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>The two things I’d ask for</h4>
+  <div class="pc-text"><p>True transparent background, including the hole. No cast shadow, floor, backdrop, pedestal, checkerboard, text, extra objects, flowers, handles or labels.</p></div>
+  <p class="pc-note">The last two sentences of my saved prompt. The full one is under it.</p>
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Nano Banana 3</span></header>
+  <h4>Create an object you can separate from the scene</h4>
+  <div class="pc-text"><p>One sculptural amber glass vase with a broad oval opening through the body and a flat base. Give the lip a bright highlight. Keep the whole object in view. Output a transparent PNG with real transparency through the opening. Leave out the floor, cast shadow, background and type.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<details class="more"><summary>The full saved prompt for the vase <span>2K · 4:5 · transparent PNG · high thinking · 0.75 credits</span></summary>
+<article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Vase éclipse, Maison Verre</h4>
+  <div class="pc-text"><p>A single extraordinary artisan glass vase, isolated as a real transparent RGBA PNG cutout for the art direction of a French glass atelier. No typography, no scene. Make a striking, instantly readable silhouette. The design is a &#x27;vase éclipse&#x27;: one hand-blown thick transparent honey amber and vivid cadmium orange glass vessel standing upright, its broad sculptural body curls around a large off-centre oval through-hole like an eclipse, then twists up on ONE side into a single open sweeping flared lip. Like a molten ribbon folded into a hollow vessel. Fluid, daring and dramatically asymmetric, one side slender, the other side voluptuous, subtle flattened stable base. Strongly dimensional three-quarter front view at almost eye level, just looking into the mouth, subtly elliptical opening with a heavy rolled edge. Varying optical thickness, almost clear pale gut-glass edges, fiery saturated tangerine into dark burnt orange and deep garnet at the densest folds, bright white reflected streaks stretching across the glass, caustics inside the glass, fine irregular air bubbles, tactile tooling traces, slight distortion of a real atelier piece. Dramatic raking sun from upper left and hard white stripbox reflections, photographed for a luxury collectible design catalogue on 100mm macro medium format, perfect sharpness, beautiful realistic imperfections, no CGI plastic. Let the glass itself be luminous. Only the complete vase, full object fills about 91 percent of the frame height with clear space all around. True transparent background, including the hole. No cast shadow, floor, backdrop, pedestal, checkerboard, text, extra objects, flowers, handles or labels.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details>
+      <aside class="watch"><b>What to watch for</b><p>Ask for two things: real transparency through the opening, and no cast shadow. If the model bakes in a shadow or a floor, the object is glued to that spot and you lose the parallax.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/maison-verre.html?layers=1" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/maison-verre.html?layers=1" title="Image cutout layers demo" loading="lazy" style="height:640px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The Maison Verre card pulled apart into its five layers. Only layer 4 came from an image model. Switch to Together and move across it.</p>
+</div>
+</section>
+<section class="tq" id="parallax">
+  <div class="tq-head"><span class="num">12</span><div><p class="kick">Maison Verre, and the sailboat in the Lisbon postcard</p><h2>Parallax<span class="dot">.</span></h2></div></div>
+  <p class="def">Near things move farther than far things when you move. Give the AI one thing in front and one thing behind it, and move them by different amounts.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/verre.jpg" aria-label="Maison Verre on the final page. The vase shifts farther than the wall behind it, and the sun moves through the hole."><source src="clips/verre.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Maison Verre on the final page. The vase shifts farther than the wall behind it, and the sun moves through the hole.</figcaption>
+</figure><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/postcard.jpg" aria-label="The Lisbon postcard. Border, lettering and grain stay fixed, the boat drifts a little more than the bridge."><source src="clips/postcard.mp4" type="video/mp4"></video>
+  <span class="live">Same idea, in a postcard</span></div>
+  <figcaption>The Lisbon postcard. Border, lettering and grain stay fixed, the boat drifts a little more than the bridge.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video" id="parallax-prompt">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Put the cutout inside a real UI</h4>
+  <div class="pc-text"><p>Place my transparent PNG in front of a sunlit wall. Draw the headline separately so I can edit it. Add gentle pointer parallax. Project the shadow along the floor and keep its darkest point attached to the foot as the card turns. Show me a slow pass in both directions.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Add movement inside a postcard</h4>
+  <div class="pc-text"><p>Keep the border, lettering and grain fixed to the postcard. Put a separate sailboat in front of the bridge. Give it a slow drift and a little more parallax than the background. Leave enough room around each layer so the edges never show. Stop the motion when I flip the card.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Watch the bottom of the vase. If the shadow slides away from it, the whole thing looks like it’s floating. Keep the darkest part of the shadow attached to the foot.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/maison-verre.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/maison-verre.html" title="Parallax demo" loading="lazy" style="height:640px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Move across the card. The readout shows how far the wall and the vase travel. Try One flat image to feel the difference, and Shadow floats to see the mistake.</p>
+</div>
+</section>
+<section class="tq" id="camera-orbit">
+  <div class="tq-head"><span class="num">13</span><div><p class="kick">The gallery of five projects</p><h2>Camera orbit<span class="dot">.</span></h2></div></div>
+  <p class="def">The camera travels around a point. On Elio’s page the five project cards stand in a circle, and the camera turns to face each one as you scroll.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/orbit.jpg" aria-label="From Maison Verre to Fieldnotes, Halden and Stillness Atlas. The camera pulls back between projects, then settles facing the title."><source src="clips/orbit.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>From Maison Verre to Fieldnotes, Halden and Stillness Atlas. The camera pulls back between projects, then settles facing the title.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Make a gallery you can read</h4>
+  <div class="pc-text"><p>Arrange five project cards around the viewer. Move the camera with scroll, pull back slightly between projects and let each card settle facing me. Keep the title readable. Let me jump straight to any project and return to the same place.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Pull back slightly between projects so the next piece is already in view, then let the card settle facing you. And give people a shortcut, like the thumbnails at the bottom, so nobody has to scroll through everything.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/orbit.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/orbit.html" title="Camera orbit demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The five cards from above, and from where you stand. Scroll or drag to orbit, or jump to a project.</p>
+</div>
+</section>
+<section class="tq" id="particle-dissolve">
+  <div class="tq-head"><span class="num">14</span><div><p class="kick">Between two projects in the gallery</p><h2>Particle dissolve<span class="dot">.</span></h2></div></div>
+  <p class="def">A solid image breaks up into grains, like dry paint. Each grain takes the colour of the pixel it leaves, so even the loose ones still carry the picture.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/dissolve.jpg" aria-label="Maison Verre’s orange breaking up as Fieldnotes’ sea green comes in."><source src="clips/dissolve.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Maison Verre’s orange breaking up as Fieldnotes’ sea green comes in.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-extra">
+  <header><span class="pc-tag">Sheet extra</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Break the print into grains</h4>
+  <div class="pc-text"><p>Make the old print break into tiny grains as I scroll to the next one. Each grain should take its colour from the pixel it leaves. Reverse the effect smoothly when I scroll back.</p></div>
+  <p class="pc-note">Not in the video. I wrote this one for the sheet.</p>
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Go through it slowly. On my page the grains behind the caption were dimmed so it could be read. The caption left, but the dim patch stayed behind as a dark rectangle. Fade them out together.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/dissolve.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/dissolve.html" title="Particle dissolve demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Drag the slider, or scroll inside the frame, to break the print up and put it back. Then try The caption bug to see the mistake from the video.</p>
+</div>
+</section>
+<section class="tq" id="scroll-control">
+  <div class="tq-head"><span class="num">15</span><div><p class="kick">I draw with wind, the Mistral section</p><h2>Scroll-driven control<span class="dot">.</span></h2></div></div>
+  <p class="def">A section that holds still while you keep scrolling, and turns that scroll into a value. Here it holds for 1.65 screens and takes the wind from calm to 60 kilometres an hour. You can still drag the dot, scrolling back brings the wind down, and a button switches to the live wind in Paris.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/windhold.jpg" aria-label="Scrolling through the hold. The section stays put while the wind goes from Calm to Gale, then I drag the dot back by hand."><source src="clips/windhold.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Scrolling through the hold. The section stays put while the wind goes from Calm to Gale, then I drag the dot back by hand.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Let the scroll drive a control</h4>
+  <div class="pc-text"><p>Hold this section in place for about one and a half screens of scrolling. Use that scroll to move the wind control from calm to strong, and keep dragging the dot working too. When I scroll back up, bring the wind back down. Make sure a fast scroll can’t skip past it.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="sk">
+  <header><span class="pc-tag">Skills behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/scroll-scrubbed-visual-sequence" target="_blank" rel="noopener">scroll-scrubbed-visual-sequence ↗</a>
+      <p>Pins a visual in place while your scroll plays it forward or backward, like scrubbing a video.</p><p class="sk-use"><span>On Elio’s page</span> The wind section holds for 1.65 screens while scroll takes the wind from calm to 60 km/h.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/horizontal-scroll-scenes" target="_blank" rel="noopener">horizontal-scroll-scenes ↗</a>
+      <p>Turns downward scrolling into a sideways tour of scenes, with a pause on each one.</p><p class="sk-use"><span>On Elio’s page</span> Read for the pinning and for travel you can reverse. The page doesn’t scroll sideways.</p></li></ul>
+  
+</article>
+      <aside class="watch"><b>What to watch for</b><p>When I first tried this, I’d scroll right past it before I even noticed the wind change. If you build a control like this, let the scroll drive it too. Not everyone thinks to drag.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/wind-hold.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/wind-hold.html" title="Scroll-driven control demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Scroll inside the frame. With the hold, the section waits and your scroll moves the wind. Switch to No hold and the same scroll carries you straight past it. You can also drag the dot.</p>
+</div>
+</section>
+<section class="tq" id="transition-check">
+  <div class="tq-head"><span class="num">16</span><div><p class="kick">From the wind into the About section</p><h2>Transition check<span class="dot">.</span></h2></div></div>
+  <p class="def">Stopping a transition partway through to check there is still something to look at. A move can look fine at the start and the end and go empty in the middle.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/transition.jpg" aria-label="One blue strand from the wind curls into a loop, and the About section starts inside it."><source src="clips/transition.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>One blue strand from the wind curls into a loop, and the About section starts inside it.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Keep a transition from going empty</h4>
+  <div class="pc-text"><p>Compare the transition at 40%, 50% and 60% scroll. I lose the blue strand halfway through. Keep it visible as it curves into a loop next to the About text. Let the controls disappear first. Show the same positions again on a narrow screen.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Stop halfway. In my first version the blue was gone, because the strands were moving away from the camera and fading out at the same time. It’s easy to miss if you only check the start and the end.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="sentence-drawings">
+  <div class="tq-head"><span class="num">17</span><div><p class="kick">About, three short chapters</p><h2>Drawings that act it out<span class="dot">.</span></h2></div></div>
+  <p class="def">A small drawing for each sentence that acts out what it says instead of decorating it. Four projects a year become four lights circling his portrait. Mixing colour by hand becomes a hand stirring two colours into a spiral. Staying in touch after launch becomes an envelope that opens, a note that rises and a signature that writes itself.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/about.jpg" aria-label="The three chapters on the final page: the four lights, the spiral, then the envelope and the signed note."><source src="clips/about.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>The three chapters on the final page: the four lights, the spiral, then the envelope and the signed note.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Draw what each sentence does</h4>
+  <div class="pc-text"><p>My About section has three short chapters. For each one, draw a small particle illustration that acts out the sentence instead of decorating it. For example, four projects a year could be four lights circling the portrait. When I scroll, let each drawing turn into the next one.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+<article class="sk">
+  <header><span class="pc-tag">Skill behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/paint-ink-on-scroll" target="_blank" rel="noopener">paint-ink-on-scroll ↗</a>
+      <p>Inks a line drawing stroke by stroke along its own path when it scrolls into view.</p><p class="sk-use"><span>On Elio’s page</span> The note’s lines and the signature write themselves.</p></li></ul>
+  
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Write the sentence first, then the drawing. If you can’t say what a drawing does in one sentence, it’s decoration. Keep each headline readable while the drawing plays.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="scroll-pinning">
+  <div class="tq-head"><span class="num">18</span><div><p class="kick">How I work, the five steps</p><h2>Scroll pinning<span class="dot">.</span></h2></div></div>
+  <p class="def">One part of the page stays in place while you scroll through steps beside it. Here the heading stays put while the description and the illustration change with each step.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/pinning.jpg" aria-label="Brief, Type, Objects, Motion, Polish. The heading never moves."><source src="clips/pinning.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Brief, Type, Objects, Motion, Polish. The heading never moves.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Show the process on one project</h4>
+  <div class="pc-text"><p>Pin the process heading for five steps. Keep the copy in one place and change the illustration beside it as I scroll. Let me click any step, go backwards and leave the section naturally after the final step. Give me a simple stacked layout for reduced motion.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>On your own portfolio, show one design choice and explain why you made it. Here, the space between the vase and the text is there so you can see the whole shadow.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/pinning.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/pinning.html" title="Scroll pinning demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Scroll inside the frame or click a step. The left side is pinned, the right side changes.</p>
+</div>
+</section>
+<section class="tq" id="geometry">
+  <div class="tq-head"><span class="num">19</span><div><p class="kick">The violet knot, In your hands</p><h2>3D geometry<span class="dot">.</span></h2></div></div>
+  <p class="def">The actual shape of a 3D object, made of points joined into triangles. Real geometry lets you turn it, twist it and light it from any side. An image only ever shows one side.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/knot.jpg" aria-label="The Overhand knot on the final page. Dragging the Twist slider reshapes the tube."><source src="clips/knot.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>The Overhand knot on the final page. Dragging the Twist slider reshapes the tube.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="pc pc-extra">
+  <header><span class="pc-tag">Sheet extra</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Start with the shape</h4>
+  <div class="pc-text"><p>Build a continuous tube that loops over itself like a silk knot. Let me change its twist with a slider. Show the shape in wireframe first so I can check the crossings.</p></div>
+  <p class="pc-note">Not in the video. I wrote this one for the sheet.</p>
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>If one angle is enough, start with an image. If you want people to change the shape and see how it catches the light, ask for a real 3D model. Check the crossings in wireframe before any material goes on.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/knot.html?view=wire" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/knot.html?view=wire" title="3D geometry demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The knot as wireframe, so you can see the crossings. Twist it with the slider, drag to turn it, then switch to Woven.</p>
+</div>
+</section>
+<section class="tq" id="self-shadowing">
+  <div class="tq-head"><span class="num">20</span><div><p class="kick">The same knot, lit</p><h2>Self-shadowing<span class="dot">.</span></h2></div></div>
+  <p class="def">One part of an object casts a shadow on another part of itself. On the knot, the top strand shades the one below it, and the shadow moves as you twist.</p>
+  <div class="tq-grid tq-solo">
+    
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Build one interactive light study</h4>
+  <div class="pc-text"><p>Build a single continuous silk knot in Three.js. Give it a fine woven surface. Let me twist it with a slider. Add self-shadowing so the top strand shades the one below it. Show me the same crossing at both ends of the slider and halfway through.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Ask to see the same crossing at both ends of the slider and halfway through. That’s where a fake shadow gives itself away.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/knot.html?view=shadow" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/knot.html?view=shadow" title="Self-shadowing demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Turn self-shadow off and on at the crossing. Then use Start, Halfway and End to see the same crossing at three twists.</p>
+</div>
+</section>
+<section class="tq" id="staggered-reveal">
+  <div class="tq-head"><span class="num">21</span><div><p class="kick">The list of studies, In your hands</p><h2>Staggered reveal<span class="dot">.</span></h2></div></div>
+  <p class="def">Words that arrive one after another instead of all at once. In the list of studies each word starts 63 milliseconds after the one before and rises into place over 460. Each object moves on its own too, and when you switch, the ring of light pulls in to about 60 percent, then opens again for the next one.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/studies.jpg" aria-label="Scrolling into the list from the top, row by row. Then Nautilus to Tidal glass, and the ring pulls in between them."><source src="clips/studies.mp4" type="video/mp4"></video>
+  <span class="live">On Elio’s page</span></div>
+  <figcaption>Scrolling into the list from the top, row by row. Then Nautilus to Tidal glass, and the ring pulls in between them.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="sk">
+  <header><span class="pc-tag">Skills behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/staggered-word-reveal" target="_blank" rel="noopener">staggered-word-reveal ↗</a>
+      <p>Fades and lifts each word into place one after another when it scrolls into view.</p><p class="sk-use"><span>On Elio’s page</span> 63 ms between words in the studies list, each rising over 460 ms.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/scroll-scrubbed-word-reveal" target="_blank" rel="noopener">scroll-scrubbed-word-reveal ↗</a>
+      <p>Shows the words of a passage one by one as you scroll, so your scroll sets the reading pace.</p><p class="sk-use"><span>On Elio’s page</span> Read for the studies list, which ended up on fixed delays instead.</p></li></ul>
+  <p class="pc-note">There’s no prompt for this one in the video. Point Codex or Claude Code at the skill and ask it to use it on one part of your page.</p>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Keep the gap short. The skill suggests 60 to 80 milliseconds between words. Much longer and people sit there waiting for your list to finish.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/stagger.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/stagger.html" title="Staggered reveal demo" loading="lazy" style="height:560px" allow="clipboard-write"></iframe>
+  <p class="demo-what">The real list. Replay it, reveal the next row, or show it all at once. Drag the delay to feel where a stagger turns into waiting.</p>
+</div>
+</section>
+<section class="tq" id="page-weight">
+  <div class="tq-head"><span class="num">22</span><div><p class="kick">Everything the page downloads</p><h2>Page weight<span class="dot">.</span></h2></div></div>
+  <p class="def">Everything a browser has to download to show the page: code, images and fonts, measured in megabytes. On the final page the code still comes in under one megabyte, Three.js included. The ten images are almost ten.</p>
+  <div class="tq-grid tq-solo">
+    
+    <div class="tq-prompts"><article class="pc pc-extra">
+  <header><span class="pc-tag">Sheet extra</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Measure what the page downloads</h4>
+  <div class="pc-text"><p>Load my page with an empty cache. Show the total download size in MB and break it down by images, fonts and code. Find the largest files and suggest smaller versions that look just as sharp.</p></div>
+  <p class="pc-note">Not in the video. I wrote this one for the sheet.</p>
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Look at the images first. That’s almost always where the weight is, and a smaller version usually looks just as sharp.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/weight.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/weight.html" title="Page weight demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Each square is 50 KB of the real page. Switch to Phone to see what the smaller images save, and open the largest files.</p>
+</div>
+</section>
+<section class="tq" id="frame-time">
+  <div class="tq-head"><span class="num">23</span><div><p class="kick">Scrolling the whole page</p><h2>Frame time<span class="dot">.</span></h2></div></div>
+  <p class="def">The time between two frames on screen. At 60 frames a second that’s about 17 milliseconds. A long gap shows up as a stutter, even when the average looks fine.</p>
+  <div class="tq-grid tq-solo">
+    
+    <div class="tq-prompts"><article class="pc pc-extra">
+  <header><span class="pc-tag">Sheet extra</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Find the stutter</h4>
+  <div class="pc-text"><p>Scroll down and back up. Tell me where the animation pauses or skips. Measure the longest gap between frames in milliseconds. Fix the worst pause and repeat the same test.</p></div>
+  <p class="pc-note">Not in the video. I wrote this one for the sheet.</p>
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Read the longest gap, not only the average. My first pass averaged 53.68 fps, but one frame took 283.4 ms, and that’s the one you feel.</p></aside>
+    </div>
+  </div>
+  <div class="demo">
+  <div class="demo-top"><span class="kick"><i></i>Try it</span><a href="demos/frame-time.html" target="_blank" rel="noopener">Open it on its own ↗</a></div>
+  <iframe src="demos/frame-time.html" title="Frame time demo" loading="lazy" style="height:600px" allow="clipboard-write"></iframe>
+  <p class="demo-what">Each bar is one frame. Add a heavy task and watch the gold dot jump and the bars cross the 50 ms line.</p>
+</div>
+</section>
+<section class="tq" id="performance-pass">
+  <div class="tq-head"><span class="num">24</span><div><p class="kick">Before calling it done</p><h2>Final performance pass<span class="dot">.</span></h2></div></div>
+  <p class="def">One last check of loading and scrolling, on desktop and on a phone layout, before you call it finished. Fix the biggest issue, then run the exact same test again.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><div class="facts">
+  <p class="kick">What I measured on the final page</p>
+  <dl>
+    <div><dt>Download, desktop</dt><dd>10.83 MB</dd><small>Images 9.78, code 0.81, fonts 0.23</small></div>
+    <div><dt>Download, phone layout</dt><dd>6.62 MB</dd><small>Smaller files for the five projects</small></div>
+    <div><dt>Scrolling, final page</dt><dd>60 fps</dd><small>The last checks, desktop and phone layout, 95 percent of frames within 16.8 ms</small></div>
+    <div><dt>My first pass</dt><dd>53.68 fps</dd><small>Before the fixes, with one frame at 283.4 ms</small></div>
+  </dl>
+  <p class="facts-note">Downloads are a fresh load at 1440 × 900 and 390 × 844 in Chrome. Frame rates are Codex’s scroll checks in Chrome on my Mac. The phone layout is emulated, not a real phone.</p>
+</div></div>
+    <div class="tq-prompts"><article class="pc pc-video">
+  <header><span class="pc-tag">Example prompt · written for viewers</span><span class="pc-tool">Codex or Claude Code</span></header>
+  <h4>Run a final performance pass</h4>
+  <div class="pc-text"><p>Open my site with a fresh cache. Tell me what takes the longest to load. Scroll from top to bottom and back on desktop and a phone layout. Show me where it stutters. Save a copy, fix the biggest issue and run the same test again. Compare the numbers and matching screenshots. Keep the text sharp, the interactions working and the design the same. Tell me what you couldn’t test.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Save a copy before the fix, so you can compare the numbers and matching screenshots. Ask it to tell you what it couldn’t test.</p></aside>
+    </div>
+  </div>
+  
+</section>
+<section class="tq" id="prove-it">
+  <div class="tq-head"><span class="num">25</span><div><p class="kick">Every round of notes</p><h2>Prove each change<span class="dot">.</span></h2></div></div>
+  <p class="def">Asking for proof with every change instead of taking “done” on trust. For each round of notes Codex took screenshots before and after at the same scroll point, and measured the frame rate. Every round stayed close to 60 frames a second on my Mac, and the final page was approved after the seventh round.</p>
+  <div class="tq-grid">
+    <div class="tq-media"><figure class="clip still">
+  <div class="frame"><img src="media/matched-views.webp" alt="A grid of matched before and after frames of the hero, at eight scroll points" loading="lazy" width="1392" height="952">
+  <span class="live">From the real build</span></div>
+  <figcaption>One round of checks for the tools flying into the eclipse. Each pair is the same scroll point before and after the change. This round alone saved 82 of them across eight layouts.</figcaption>
+</figure></div>
+    <div class="tq-prompts"><article class="sk">
+  <header><span class="pc-tag">Skills behind it</span><a class="pc-tool" href="#skills">Meng To’s skills library</a></header>
+  <ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/codex/iterate-until-verified" target="_blank" rel="noopener">iterate-until-verified ↗</a>
+      <p>A work loop for big tasks: set pass or fail checks, let someone else judge, and fix until it passes.</p><p class="sk-use"><span>On Elio’s page</span> Matched before and after frames at the same scroll point, every round.</p></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/codex/optimize-web-animations" target="_blank" rel="noopener">optimize-web-animations ↗</a>
+      <p>Finds what slows a page down, pauses animation that’s off screen and checks before and after.</p><p class="sk-use"><span>On Elio’s page</span> A frame check every round, and nothing animating off screen.</p></li></ul>
+  <p class="pc-note">There’s no prompt for this one in the video. Ask for the proof in the same message as the change: matched screenshots and the frame rate.</p>
+</article>
+      <aside class="watch"><b>What to watch for</b><p>Ask for the screenshots at the exact same scroll point, or the comparison means nothing. And look at them yourself. A number can pass while the picture is wrong.</p></aside>
+    </div>
+  </div>
+  
+</section>
+
+<section class="skills" id="skills">
+  <div class="tq-head"><span class="num">+</span><div><p class="kick">The skills</p><h2>Skills behind the details<span class="dot">.</span></h2></div></div>
+  <p class="def">Most of the new details on the final page come from Meng To’s skills library on GitHub. It has about 300 skills. During the polish Codex pulled the latest list seven times and picked the ones that fit. These are the 18 it used, each with one line on what it does.</p>
+  <p class="sk-repo"><a href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills" target="_blank" rel="noopener">MengTo/Skills on GitHub ↗</a><span>Commit f83641b8 · 301 skills · the version I used</span></p>
+  <div class="sk-grid"><div class="skg"><h3>The name</h3><ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/rain-on-controls" target="_blank" rel="noopener">rain-on-controls ↗</a><span>Makes rain hit your buttons and menus, gather on their edges and drip off, instead of falling behind them.</span><a class="sk-where" href="#gold-drop">A drop on the button</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/hover-particle-dissolve" target="_blank" rel="noopener">hover-particle-dissolve ↗</a><span>Breaks the spot under your cursor into tiny grains, then drifts every one back when you move away.</span><a class="sk-where" href="#pointer-repel">Pointer repel</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-paper-material" target="_blank" rel="noopener">3d-paper-material ↗</a><span>Builds paper in Three.js that holds up close: fibres, a torn edge, real thickness and light coming through.</span><a class="sk-where" href="#layered-drift">Layered drift</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-feature-objects" target="_blank" rel="noopener">3d-feature-objects ↗</a><span>Gives each card its own small lit 3D object that turns when you hover and eases back.</span><a class="sk-where" href="#layered-drift">Layered drift</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/add-mouse-driven-orbit" target="_blank" rel="noopener">add-mouse-driven-orbit ↗</a><span>Tilts a scene toward the mouse so near and far layers shift by different amounts.</span><a class="sk-where" href="#layered-drift">Layered drift</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/css-border-gradient" target="_blank" rel="noopener">css-border-gradient ↗</a><span>Puts a subtle gradient of light on a card’s edge so the border looks finished instead of flat.</span><a class="sk-where" href="#layered-drift">Layered drift</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/ambient-section-particles" target="_blank" rel="noopener">ambient-section-particles ↗</a><span>Adds a light cloud of floating bits inside one section, behind the content, paused when it’s off screen.</span><a class="sk-where" href="#layered-drift">Layered drift</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/scroll-scrubbed-object-handoff" target="_blank" rel="noopener">scroll-scrubbed-object-handoff ↗</a><span>As you scroll, an object breaks into pieces that travel to a new scene. Scroll back and they come home.</span><a class="sk-where" href="#object-handoff">Object handoff</a></li></ul></div><div class="skg"><h3>The portrait</h3><ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-sky-rays" target="_blank" rel="noopener">3d-sky-rays ↗</a><span>Draws beams of sunlight through the gaps in a 3D scene, shaped by whatever blocks the light.</span><a class="sk-where" href="#light-behind">Light behind the subject</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/light-threejs-backgrounds" target="_blank" rel="noopener">light-threejs-backgrounds ↗</a><span>Builds a lit 3D background with depth that shifts a little with the mouse, while the text on top stays readable.</span><a class="sk-where" href="#light-behind">Light behind the subject</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/3d/3d-falling-leaves" target="_blank" rel="noopener">3d-falling-leaves ↗</a><span>Makes leaves tumble and drift down through a scene, turning face-on and edge-on as they fall.</span><a class="sk-where" href="#light-behind">Light behind the subject</a></li></ul></div><div class="skg"><h3>The studio</h3><ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/scroll-scrubbed-visual-sequence" target="_blank" rel="noopener">scroll-scrubbed-visual-sequence ↗</a><span>Pins a visual in place while your scroll plays it forward or backward, like scrubbing a video.</span><a class="sk-where" href="#scroll-control">Scroll-driven control</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/horizontal-scroll-scenes" target="_blank" rel="noopener">horizontal-scroll-scenes ↗</a><span>Turns downward scrolling into a sideways tour of scenes, with a pause on each one.</span><a class="sk-where" href="#scroll-control">Scroll-driven control</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/paint-ink-on-scroll" target="_blank" rel="noopener">paint-ink-on-scroll ↗</a><span>Inks a line drawing stroke by stroke along its own path when it scrolls into view.</span><a class="sk-where" href="#sentence-drawings">Drawings that act it out</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/staggered-word-reveal" target="_blank" rel="noopener">staggered-word-reveal ↗</a><span>Fades and lifts each word into place one after another when it scrolls into view.</span><a class="sk-where" href="#staggered-reveal">Staggered reveal</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/web-design/scroll-scrubbed-word-reveal" target="_blank" rel="noopener">scroll-scrubbed-word-reveal ↗</a><span>Shows the words of a passage one by one as you scroll, so your scroll sets the reading pace.</span><a class="sk-where" href="#staggered-reveal">Staggered reveal</a></li></ul></div><div class="skg"><h3>The checks</h3><ul><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/codex/iterate-until-verified" target="_blank" rel="noopener">iterate-until-verified ↗</a><span>A work loop for big tasks: set pass or fail checks, let someone else judge, and fix until it passes.</span><a class="sk-where" href="#prove-it">Prove each change</a></li><li><a class="sk-name" href="https://github.com/MengTo/Skills/tree/f83641b8d988b3fb63e20365fd3d47d9cb29dbb7/agent-skills/codex/optimize-web-animations" target="_blank" rel="noopener">optimize-web-animations ↗</a><span>Finds what slows a page down, pauses animation that’s off screen and checks before and after.</span><a class="sk-where" href="#prove-it">Prove each change</a></li></ul></div></div>
+</section>
+
+<section class="artwork" id="artwork">
+  <div class="tq-head"><span class="num">+</span><div><p class="kick">The images</p><h2>Artwork recipes<span class="dot">.</span></h2></div></div>
+  <p class="def">The eight images on the page that came from Nano Banana 3 in Higgsfield, each with the exact prompt and settings I saved. Every one is a transparent cutout, so the page can move it, light it and give it a shadow.</p>
+  <div class="art-grid"><article class="art">
+  <div class="art-img checker"><img src="media/print-verre.webp" alt="Maison Verre, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Maison Verre</h4><p class="art-meta">2K · 4:5 · transparent PNG · high thinking · 0.75 credits</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Maison Verre</h4>
+  <div class="pc-text"><p>A single extraordinary artisan glass vase, isolated as a real transparent RGBA PNG cutout for the art direction of a French glass atelier. No typography, no scene. Make a striking, instantly readable silhouette. The design is a &#x27;vase éclipse&#x27;: one hand-blown thick transparent honey amber and vivid cadmium orange glass vessel standing upright, its broad sculptural body curls around a large off-centre oval through-hole like an eclipse, then twists up on ONE side into a single open sweeping flared lip. Like a molten ribbon folded into a hollow vessel. Fluid, daring and dramatically asymmetric, one side slender, the other side voluptuous, subtle flattened stable base. Strongly dimensional three-quarter front view at almost eye level, just looking into the mouth, subtly elliptical opening with a heavy rolled edge. Varying optical thickness, almost clear pale gut-glass edges, fiery saturated tangerine into dark burnt orange and deep garnet at the densest folds, bright white reflected streaks stretching across the glass, caustics inside the glass, fine irregular air bubbles, tactile tooling traces, slight distortion of a real atelier piece. Dramatic raking sun from upper left and hard white stripbox reflections, photographed for a luxury collectible design catalogue on 100mm macro medium format, perfect sharpness, beautiful realistic imperfections, no CGI plastic. Let the glass itself be luminous. Only the complete vase, full object fills about 91 percent of the frame height with clear space all around. True transparent background, including the hole. No cast shadow, floor, backdrop, pedestal, checkerboard, text, extra objects, flowers, handles or labels.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/print-fieldnotes.webp" alt="Fieldnotes, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Fieldnotes</h4><p class="art-meta">2K · 4:5 · transparent PNG · high thinking · 0.75 credits</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Fieldnotes</h4>
+  <div class="pc-text"><p>Editorial product photograph, impossible oceanographic specimen, one beautifully designed broad tall field sample bottle made of thick perfectly clear blown glass with a short neck and small fluted stopper of clear glass. Inside, a real miniature Atlantic wave is frozen breaking at an angle within the bottle, white foaming crest rolling towards the right, sparkling tiny bubbles, water ranging from luminous pale mint near the horizon to very rich deep phthalo emerald at the base. The crest slopes diagonally across two thirds of this jar. Empty air in upper third. An arresting graphic silhouette with sculpted rounded rectangular shoulders, one crisp white sidelight on the neck and a few drops of condensation, immaculate heavy base. Looks like a photograph of a beautiful physical art object from a Brittany marine observatory. Subtle vertical unnumbered etched glass graduation ticks on one side. Simple symmetric bottle upright, flat level bottom, straight on view, floating in isolation. Entire sculptural vessel, no crop, top and bottom within frame with a 5 percent margin. No lettering, logo, label, text, hands, support, water outside glass, no ground, no backdrop, no cast shadow. True transparent alpha PNG.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/print-halden.webp" alt="Halden, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Halden</h4><p class="art-meta">2K · 4:5 · transparent PNG · high thinking · 0.75 credits</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Halden</h4>
+  <div class="pc-text"><p>A single complete gorgeous hand-wound Nordic luxury wristwatch in a high-end watchmaker&#x27;s catalogue, standing weightlessly on its closed black leather strap loop, dramatically angled three quarter macro packshot on a transparent background. The round graphite dial FACES the camera, slightly turned so the fluted steel crown and brushed steel side are visible at RIGHT. Tall asymmetrical oval silhouette, watch reclined at a jaunty 18 degree diagonal from lower left to upper right with the black strap curving gracefully behind it. The face fills most of the width. Really beautiful precision brushed steel with a bright polished thin chamfer, subtle radial light across the anthracite sunray dial. Pure minimal applied silver baton indices with twin at 12, dauphine hands reading 10:09, needle thin vermilion seconds hand, just one tiny inscription &#x27;HALDEN&#x27; under the twelve. Upper left elongated reflected strip of light on the rim. Deep charcoal grained matte leather with matching stitching. Minimal, refined, tactile Swiss industrial design. Realistic machined detail, razor sharp. Entire silhouette visible including band, 5 percent transparent margins. No other lettering or logos, no numerals, no date, no complications, no stand, no hand, no cast shadow or reflection outside the watch. An isolated true transparent RGBA PNG.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/print-atlas.webp" alt="Stillness Atlas, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Stillness Atlas</h4><p class="art-meta">2K · 5:4 · transparent PNG · high thinking · 0.75 credits</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Stillness Atlas</h4>
+  <div class="pc-text"><p>A remarkable single floating three-dimensional architectural relief map of the Scottish highlands, a precision cut physical sculpture made from 40 finely layered, warm burnt sienna, dark russet, terracotta and palest ochre museum paper sheets, isometric aerial view with strong raking sunlight. A continuous undulating stepped topographic landscape, two majestic rugged ridgelines flanking a deep glacial valley with a tiny pale blue narrow winding ribbon of water in the valley between the peaks. Long, elegant sinuous contour lines carved in stacked layers of matte dyed paper, dark copper strata at base, lighter sunlit straw ridges at the top, fine grain and deep natural occlusion in its ravines. The outside silhouette follows the irregular organic topographic contour of the mountain foothills all the way around, like an island cut out with a scalpel. Very substantial tactile relief with genuine high and low points and a commanding mountain peak, fine craft. Off-axis three-quarter view, wide silhouette. Physical museum object photographed alone, full model in frame with narrow transparent margin all around. No plinth or rectangular block, no typography or symbols, no trees, buildings, objects or pins, no external shadow, no background. Real transparent RGBA PNG.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/print-orbital.webp" alt="Mistral, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Mistral</h4><p class="art-meta">2K · 16:9 · transparent PNG · high thinking · 0.75 credits</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Mistral</h4>
+  <div class="pc-text"><p>A monumental luminous kinetic light sculpture of wind, frozen in an exquisite asymmetric billowing double wave, suspended in air and isolated on real alpha transparency. Several hundred ultra fine glowing single strands of fibre optic threads span left to right, each individual luminous strand sweeping from low left, then into a very tall twisting crest, cascading delicately down into a hollow, then up again to a smaller curling crest towards the far right. Long visual sweep with several overlapping layers of diaphanous light, like a flowing gauze length made entirely of laser fine light filaments caught by a strong marine wind. Dramatic, ethereal and weightless, very high contrast and radiant, electric cobalt blue, cerulean blue and sparkling ice white with very fine white highlights along the top edges. Extraordinary finesse of a large scale light art installation, photoreal long exposure light painting. Panoramic low horizontal silhouette, delicately tapered filaments at both ends, entire object inside image with 4 percent clear margin all around, no crop. All strands are light. The gaps between them must be transparent. No ocean, no water or foam, no solid cloth, no floor, no shadow, no stage, no scenery, no people, no frame, no typography or logo. Only one luminous wind sculpture on transparent background, actual RGBA PNG.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/torino.webp" alt="Turin rooftops, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Turin rooftops</h4><p class="art-meta">1K · 4:1 · transparent PNG</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Turin rooftops</h4>
+  <div class="pc-text"><p>Single transparent cutout, foreground layer from an exquisite 1950s European railway travel poster. Sophisticated flat geometric screen print on slightly grainy matte paper. Tight limited palette, rich solids, elegant shapes, very little shading, no outlines. Graphic rhythm and fine architectural details legible at small size. No lettering, text, logos, border, shadow outside the cutout, frame, backdrop, sky, clouds, hills, sun or birds. All empty space must be transparent alpha.  An extra wide, continuous low ribbon of adjoining roofs and their top floors running all the way from extreme left to extreme right, about twelve buildings. Viewed slightly from above, near orthographic. The houses fill the FULL width and touch the bottom edge, cropped off at the bottom and at both sides. Silhouette of roofline is varied and stepped but low and almost horizontal with no gaps between buildings. Slightly taller at the left and low in the center, delicious tiny rhythmic details. Top margin transparent. Foreground only, absolutely no skyline or distant landmarks.  Turin, northern Italy at sunset. Warm tiled pitched roofs, chimneys and elegant historic cornices, shuttered top storey windows in shadow. A few lit windows. Ink colours dark aubergine #3d2428 in the foreground shadows, deep oxblood #752f2b, burnt red ochre #ab4834, a few slim glowing apricot highlights on the left roof planes, no white.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/tejo.webp" alt="Lisbon sailboat, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Lisbon sailboat</h4><p class="art-meta">1K · 4:3 · transparent PNG</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Lisbon sailboat</h4>
+  <div class="pc-text"><p>Single transparent cutout, foreground layer from an exquisite 1950s European railway travel poster. Sophisticated flat geometric screen print on slightly grainy matte paper. Tight limited palette, rich solids, elegant shapes, very little shading, no outlines. Graphic rhythm and fine architectural details legible at small size. No lettering, text, logos, border, shadow outside the cutout, frame, backdrop, sky, clouds, hills, sun or birds. All empty space must be transparent alpha.  One traditional Lisbon Tagus river sailing barge, bote de fragata, seen in perfect side profile sailing right. Isolated boat only, centered, fits entirely inside with margin, hull level. A striking large ivory triangular lateen sail, a smaller cream jib, navy mast and stays. Beautifully drawn deep petrol teal wooden hull with a vermilion stripe, tiny ochre details, a single slim red pennant. No people. No water, no ripples or reflection, clean transparent cutout below the waterline.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article>
+<article class="art">
+  <div class="art-img checker"><img src="media/paris.webp" alt="Paris rooftops, generated with Nano Banana 3" loading="lazy"></div>
+  <div class="art-body"><h4>Paris rooftops</h4><p class="art-meta">1K · 4:1 · transparent PNG</p>
+  <details class="more"><summary>Show the prompt</summary><article class="pc pc-recipe">
+  <header><span class="pc-tag">Saved recipe</span><span class="pc-tool">Nano Banana 3 · Higgsfield</span></header>
+  <h4>Paris rooftops</h4>
+  <div class="pc-text"><p>Single transparent cutout, foreground layer from an exquisite 1950s European railway travel poster. Sophisticated flat geometric screen print on slightly grainy matte paper. Tight limited palette, rich solids, elegant shapes, very little shading, no outlines. Graphic rhythm and fine architectural details legible at small size. No lettering, text, logos, border, shadow outside the cutout, frame, backdrop, sky, clouds, hills, sun or birds. All empty space must be transparent alpha.  An extra wide, continuous low ribbon of adjoining roofs and their top floors running all the way from extreme left to extreme right, about twelve buildings. Viewed slightly from above, near orthographic. The houses fill the FULL width and touch the bottom edge, cropped off at the bottom and at both sides. Silhouette of roofline is varied and stepped but low and almost horizontal with no gaps between buildings. Slightly taller at the left and low in the center, delicious tiny rhythmic details. Top margin transparent. Foreground only, absolutely no skyline or distant landmarks.  Paris at blue hour. Overlapping zinc mansard roofs in deep blue shadow, tiny dormers and clay chimney pots and one or two antennas, lit windows. Indigo night ink #18243d for shadows, steel navy #334366, muted periwinkle #6179a1 catches the edges of the rooftops, small honey coloured windows and chimney rim light. No white. No Eiffel Tower.</p></div>
+  
+  <button class="copy" type="button">Copy prompt</button>
+</article></details></div>
+</article></div>
+</section>
+</main>
+
+<footer class="end">
+  <figure class="clip clip-wide">
+  <div class="frame"><video data-auto muted playsinline loop preload="none" width="960" height="600" poster="clips/footer.jpg" aria-label="The last screen on Elio’s page."><source src="clips/footer.mp4" type="video/mp4"></video>
+  <span class="live">Bring me a blank panel</span></div>
+  <figcaption>The last screen on Elio’s page.</figcaption>
+</figure>
+  <div class="end-grid">
+    <div><h2>Take one idea<span class="dot">.</span></h2>
+    <p>The full project code is linked in the video description. Remix the whole page, or take one technique you like and try it on your own site.</p></div>
+    <div class="end-notes">
+      <p>Made by Sam with GPT-6.3 Astra in Codex, Nano Banana 3 and Claude. Elio Marchetti is made up, and so are his five projects.</p>
+      <p>The demos are plain HTML and JavaScript. Only the knot uses a library, Three.js. Open one on its own and view the source to take it.</p>
+      <p>Sponsored by <a href="https://threeui.com" target="_blank" rel="sponsored noopener">ThreeUI</a>.</p>
+    </div>
+  </div>
+</footer>
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Copy buttons. Falls back to a hidden textarea where the clipboard API is blocked.
+  const copyText = async t => {
+    try { await navigator.clipboard.writeText(t); return true; }
+    catch (e) {
+      const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0';
+      document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} a.remove(); return ok;
+    }
+  };
+  document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+    const box = b.closest('.pc').querySelector('.pc-text');
+    const text = [...box.querySelectorAll('p')].map(p => p.textContent.trim()).join('\n\n');
+    const ok = await copyText(text);
+    b.textContent = ok ? 'Copied' : 'Select the text to copy';
+    b.classList.toggle('done', ok);
+    clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = 'Copy prompt'; b.classList.remove('done'); }, 1800);
+  }));
+
+  // Clips: only the one most in view plays, so the page never runs several videos at once.
+  const vids = [...document.querySelectorAll('video[data-auto]')];
+  const seen = new Map();
+  const pick = () => {
+    let best = null, top = 0;
+    seen.forEach((r, v) => { if (r > top) { top = r; best = v; } });
+    vids.forEach(v => {
+      if (v === best && top > .3) { if (v.preload === 'none') v.preload = 'auto'; if (v.paused) v.play().catch(() => {}); }
+      else if (!v.paused) v.pause();
+    });
+  };
+  if (reduced) vids.forEach(v => { v.controls = true; v.loop = false; });
+  else {
+    const io = new IntersectionObserver(es => { es.forEach(e => seen.set(e.target, e.intersectionRatio)); pick(); }, { threshold: [0, .15, .3, .5, .7, .9, 1] });
+    vids.forEach(v => io.observe(v));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) vids.forEach(v => v.pause()); else pick(); });
+  }
+
+  // Each demo posts its height, so its frame fits it at every width.
+  const frames = [...document.querySelectorAll('.demo iframe')];
+  addEventListener('message', e => {
+    const d = e.data; if (!d || !d.elioDemo || !d.h) return;
+    const f = frames.find(f => f.contentWindow === e.source);
+    if (f) f.style.height = Math.min(1400, Math.max(200, d.h)) + 'px';
+  });
+})();
+
+</script>
+</body>
+</html>

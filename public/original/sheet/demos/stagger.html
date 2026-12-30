@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staggered word reveal, Elio cheat sheet</title>
+<!--
+  STAGGERED WORD REVEAL
+
+  What it shows: the five light studies at the end of Elio's page ("Five studies in light").
+  The list reveals itself row by row, and inside a row each word starts a little after the one before.
+
+  The real numbers, from v14/studio.js and v14/studio.css:
+  1. Each word gets its own span and a delay: word.style.setProperty('--pause', rank++ * 63 + 'ms').
+  2. Each word rises and fades in over 460 ms: animation write-cue .46s var(--pause) cubic-bezier(.16,1,.3,1) backwards,
+     from opacity 0 and translate3d(0, .46em, 0).
+  3. The small drawing beside it draws its strokes 54 ms apart (155 ms for Tidal glass) over .83 s.
+  4. With reduced motion the whole list shows at once.
+  Here the same thing runs through the Web Animations API (element.animate) so the delay can come from the slider.
+  Rows here reveal every word, the name included. On the page the name stays and the short verb writes on.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  #stage { container-type: inline-size; touch-action: pan-y; background: var(--ground); cursor: pointer; display: flex; flex-direction: column;
+    padding: 46px clamp(16px, 5cqw, 60px) clamp(12px, 2.4cqw, 26px); }
+  @media (max-width: 560px) { #stage { aspect-ratio: 3 / 4; padding: 40px 14px 12px; } }
+
+  /* the list, after #recognition .rec-list: number, name, the verb, a small drawing */
+  .list { list-style: none; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+  /* the rows share the free height, up to a comfortable size */
+  .row { --tone: var(--gold); position: relative; display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto 3.3cqw; align-items: center;
+    column-gap: 1.8cqw; flex: 1 1 0; min-height: 0; max-height: 9cqw; border-bottom: 1px solid var(--rule); }
+  .row::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--tone); transform: scaleX(0); transform-origin: left;
+    transition: transform .48s var(--ease); }
+  .row.lit::after { transform: scaleX(1); }
+  .num { font: 400 clamp(11px, 1.15cqw, 14px)/1 var(--mono); letter-spacing: .08em; color: var(--mute); transition: opacity .3s, color .3s; }
+  .name { font: 500 clamp(17px, 4.3cqw, 50px)/1.1 var(--disp); letter-spacing: -.045em; color: var(--ink); white-space: nowrap;
+    transition: color .3s, transform .45s var(--ease); }
+  .cue { font: 400 clamp(10px, 1.8cqw, 21px)/1.17 var(--text); letter-spacing: -.01em; color: var(--soft); text-align: right; white-space: nowrap; transition: color .3s; }
+  .w { display: inline-block; }
+  .row svg { width: 100%; height: auto; aspect-ratio: 1; overflow: visible; fill: none; stroke: currentColor; color: var(--mute); stroke-width: 1.45;
+    stroke-linejoin: round; stroke-linecap: round; transition: color .3s; }
+  .row svg :is(path, circle, ellipse) { stroke-dasharray: 1 1; }
+  /* not reached yet: only the rule and a faint number */
+  .row:not(.shown) :is(.w, svg) { opacity: 0; }
+  .row:not(.shown) .num { opacity: .3; }
+  /* the row you just reached takes the study's colour, like the lit row on the page */
+  .row.lit :is(.name, .num, svg) { color: var(--tone); }
+  .row.lit .name { transform: translateX(.17em); }
+  .row.lit .cue { color: var(--ink); }
+
+  /* the timing strip: one lane per word of the row, each bar is one 460 ms rise */
+  .tline { --lab: 7.6em; position: relative; flex: none; margin-top: clamp(10px, 2.2cqw, 24px); font: 400 10.5px/1 var(--mono); letter-spacing: .08em;
+    text-transform: uppercase; color: var(--soft); cursor: default; }
+  .tl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 9px; }
+  .tl-head b { color: var(--gold); font-weight: 400; }
+  .lanes { position: relative; }
+  .lane { display: grid; grid-template-columns: var(--lab) 1fr; align-items: center; height: 12px; }
+  .lane em { font-style: normal; text-transform: none; letter-spacing: .02em; font-size: 10px; line-height: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+  .lane.off { visibility: hidden; }
+  .slot { position: relative; height: 100%; }
+  .tb { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: rgba(235, 231, 222, .14); overflow: hidden;
+    transition: left .25s var(--ease); }
+  .fill { position: absolute; inset: 0; background: var(--gold); transform: scaleX(0); transform-origin: left; }
+  .ph { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink); opacity: 0; left: calc(var(--lab) + (100% - var(--lab)) * var(--p, 0)); }
+  .ph.on { opacity: .7; }
+  .axis { position: relative; margin: 7px 0 0 var(--lab); height: 10px; }
+  .axis span { position: absolute; top: 0; transform: translateX(-50%); font-size: 9.5px; color: var(--mute); white-space: nowrap; }
+  .axis span:first-child { transform: none; }
+  @media (max-width: 560px) {
+    .row { grid-template-columns: 1.5em minmax(0, 1fr) auto 6.4cqw; column-gap: 1.4cqw; max-height: 15cqw; }
+    .name { font-size: clamp(16px, 5.8cqw, 26px); }
+    .cue { font-size: clamp(10px, 3.4cqw, 15px); }
+    .tline { --lab: 6.2em; font-size: 9.5px; }
+    .lane { height: 11px; }
+    .lane em { font-size: 9.5px; line-height: 11px; }
+    .axis span.wide { display: none; }
+  }
+
+  .caption { font: 400 14px/1.45 var(--text); color: var(--soft); padding: 10px 2px 0; max-width: 70ch; min-height: 4.4em; }
+  .caption b { color: var(--ink); font-weight: 500; }
+  .caption .note { color: var(--mute); }
+  .field .read { min-width: 4.6em; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <ol class="list" id="list" aria-label="Light studies"></ol>
+  <div class="tline" id="tline" aria-hidden="true">
+    <div class="tl-head"><span id="tlRow">Row 01 · Nautilus</span><span id="tlSum"></span></div>
+    <div class="lanes" id="lanes"><i class="ph" id="ph"></i></div>
+    <div class="axis"><span style="left:0">0</span><span class="wide" style="left:19.23%">250</span><span style="left:38.46%">500</span><span class="wide" style="left:57.69%">750</span><span style="left:76.92%">1000</span><span class="wide" style="left:96.15%">1250 ms</span></div>
+  </div>
+  <span class="tag tl">Five studies in light</span>
+  <span class="tag tr">Row <b id="rowTag">00</b> / 05</span>
+</div>
+<div class="bar">
+  <button class="chip" type="button" data-mode="word" aria-pressed="true">Word by word</button>
+  <button class="chip" type="button" data-mode="all" aria-pressed="false">All at once</button>
+  <button class="chip" type="button" id="next">Next row</button>
+  <button class="chip" type="button" id="replay">Replay</button>
+  <label class="field"><span>Word gap</span><input class="range" id="gap" type="range" min="0" max="200" step="1" value="63" aria-describedby="gapRead"><span class="read" id="gapRead"><b>63</b> ms</span></label>
+</div>
+<p class="caption" id="caption"></p>
+
+<script src="demo.js"></script>
+<script>
+(() => {
+  // The real numbers, from v14/studio.js and v14/studio.css
+  const PAGE_GAP = 63, RISE = 460, EASE = 'cubic-bezier(.16,1,.3,1)', PEN = 830, PEN_EASE = 'cubic-bezier(.37,.02,.11,1)', SCALE = 1300;
+  // The five rows and their small drawings, copied from the page (index.html .rec-list and the glyphs in studio.js)
+  const waves = [10, 16, 22].map(y => '<path d="M2 ' + y + 'q5-5 10-1t10 0 8-1"/>').join('');
+  const petals = Array.from({ length: 7 }, (_, j) => '<path transform="rotate(' + (j * 360 / 7) + ' 16 16)" d="M16 13Q9 7 16 1Q23 7 16 13Z"/>').join('');
+  const STUDIES = [
+    { n: '01', name: 'Nautilus', cue: 'Open the spiral', tone: '#ffac66',
+      glyph: '<path d="M23 28C9 34-3 19 5 8C12-2 30 2 29 16C28 27 12 29 10 18C8 9 22 6 22 16C22 21 15 21 15 16"/><path d="M10 17l-7 1M12 12l-5-5M18 10l1-7M22 14l6-2" opacity=".65"/>' },
+    { n: '02', name: 'Tidal glass', cue: 'Shift the tide', tone: '#61dbc4', glyph: waves },
+    { n: '03', name: 'Overhand', cue: 'Twist the silk', tone: '#c3a4ff', glyph: '<path d="M12 10C-1 30 30 35 19 14S-7 25 16 23S28-4 16 5L12 10Z"/>' },
+    { n: '04', name: 'Night garden', cue: 'Unfold the petals', tone: '#ff8767', glyph: petals + '<circle cx="16" cy="16" r="2"/>' },
+    { n: '05', name: 'Orrery', cue: 'Tilt the rings', tone: '#8bc2ff',
+      glyph: '<g transform="rotate(-31 16 16)"><circle cx="16" cy="16" r="10"/><ellipse cx="16" cy="16" rx="16" ry="4"/><circle fill="currentColor" cx="29" cy="18" r="1.36"/></g>' }
+  ];
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), list = $('list'), lanesEl = $('lanes'), ph = $('ph'), tlRow = $('tlRow'), tlSum = $('tlSum'), rowTag = $('rowTag');
+  const gapIn = $('gap'), gapRead = $('gapRead'), caption = $('caption');
+  const spans = text => text.split(' ').map(w => '<span class="w">' + w + '</span>').join(' ');
+
+  // Build the rows. Every word is its own span, in reading order: the name, then the verb.
+  const rows = STUDIES.map((s, i) => {
+    const li = document.createElement('li');
+    li.className = 'row'; li.style.setProperty('--tone', s.tone);
+    li.innerHTML = '<span class="num">' + s.n + '</span><span class="name">' + spans(s.name) + '</span><span class="cue">' + spans(s.cue) + '</span>' +
+      '<svg viewBox="-2 -2 36 36" aria-hidden="true"><g class="drawing">' + s.glyph + '</g></svg>';
+    list.append(li);
+    const strokes = [...li.querySelectorAll('path,circle,ellipse')];
+    strokes.forEach(p => p.setAttribute('pathLength', 1));
+    return { el: li, words: [...li.querySelectorAll('.w')], strokes, num: li.querySelector('.num'), pen: i === 1 ? 155 : 54, label: s.name };
+  });
+  // five lanes for the timing strip (the longest rows have five words)
+  const lanes = Array.from({ length: 5 }, () => {
+    const d = document.createElement('div'); d.className = 'lane';
+    d.innerHTML = '<em></em><span class="slot"><i class="tb"><i class="fill"></i></i></span>';
+    lanesEl.insertBefore(d, ph);
+    return { el: d, name: d.querySelector('em'), bar: d.querySelector('.tb'), fill: d.querySelector('.fill') };
+  });
+
+  let mode = 'word', gap = PAGE_GAP, shown = 0, lit = -1, auto = true, clock = 0, nextAt = .45, t0 = -1, frozen = null;
+
+  function stop(el) { el.getAnimations({ subtree: true }).forEach(a => a.cancel()); }
+  function hideAll() { rows.forEach(r => { stop(r.el); r.el.classList.remove('shown', 'lit'); }); shown = 0; lit = -1; t0 = -1; frozen = null; tag(); }
+  function tag() { rowTag.textContent = '0' + shown; }
+
+  // One row: each word rises over 460 ms, each one starting `step` ms after the one before
+  function play(i, step) {
+    const r = rows[i];
+    stop(r.el);
+    r.el.classList.add('shown');
+    if (Demo.reduced) return;
+    r.words.forEach((w, k) => w.animate([{ opacity: 0, transform: 'translate3d(0,.46em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
+      { duration: RISE, delay: k * step, easing: EASE, fill: 'backwards' }));
+    r.num.animate([{ opacity: .3 }, { opacity: 1 }], { duration: RISE, easing: EASE, fill: 'backwards' });
+    r.strokes.forEach((s, j) => s.animate([{ strokeDashoffset: 1, opacity: .32 }, { strokeDashoffset: 0, opacity: 1 }],
+      { duration: PEN, delay: j * r.pen, easing: PEN_EASE, fill: 'backwards' }));
+  }
+  function reveal(i) {
+    play(i, gap);
+    lit = i; shown = Math.max(shown, i + 1); t0 = performance.now(); frozen = null;
+    rows.forEach((r, j) => r.el.classList.toggle('lit', j === i));
+    tag(); strip();
+  }
+  function revealAll() {
+    rows.forEach((r, i) => play(i, 0));
+    lit = -1; shown = 5; t0 = performance.now(); frozen = null;
+    rows.forEach(r => r.el.classList.remove('lit'));
+    tag(); strip();
+  }
+  const rowTime = i => (rows[i].words.length - 1) * gap + RISE;
+
+  // the timing strip for the row being revealed (or the first row, before anything shows)
+  function strip() {
+    const all = mode === 'all', r = rows[Math.max(0, lit)], step = all ? 0 : gap, n = r.words.length;
+    tlRow.textContent = all ? 'All five rows' : 'Row 0' + (Math.max(0, lit) + 1) + ' · ' + r.label;
+    tlSum.innerHTML = all ? 'Every word at <b>0 ms</b> · done at <b>460 ms</b>'
+      : 'Last word at <b>' + (n - 1) * step + ' ms</b> · done at <b>' + ((n - 1) * step + RISE) + ' ms</b>';
+    lanes.forEach((l, k) => {
+      l.el.classList.toggle('off', k >= n);
+      if (k >= n) return;
+      l.name.textContent = r.words[k].textContent;
+      l.bar.style.left = (k * step / SCALE * 100) + '%';
+      l.bar.style.width = (RISE / SCALE * 100) + '%';
+    });
+    paint();
+  }
+  // fill each bar with how far its word has got, and move the playhead
+  function paint() {
+    const step = mode === 'all' ? 0 : gap, r = rows[Math.max(0, lit)];
+    let ms = frozen !== null ? frozen : t0 < 0 ? (shown ? 1e9 : 0) : performance.now() - t0;
+    if (Demo.reduced) ms = 1e9;
+    lanes.forEach((l, k) => { if (k < r.words.length) l.fill.style.transform = 'scaleX(' + Math.min(1, Math.max(0, (ms - k * step) / RISE)).toFixed(3) + ')'; });
+    const live = ms < SCALE && (t0 >= 0 || frozen !== null) && !Demo.reduced;
+    ph.classList.toggle('on', live);
+    if (live) ph.style.setProperty('--p', (ms / SCALE).toFixed(4));
+    return live;
+  }
+
+  function say() {
+    let t;
+    if (mode === 'all') t = '<b>All at once.</b> Every row and every word rises together over the same 460 ms. It works, but nothing leads your eye down the list.';
+    else {
+      const feel = gap === 0 ? 'At 0 ms the words land together, so each row arrives as one block.'
+        : gap < 36 ? 'Below about 35 ms the ripple is hard to see.'
+        : gap <= 100 ? (gap === PAGE_GAP ? '63 ms is what Elio’s page uses. You feel a ripple, but the row still reads as one line.' : 'You feel a ripple, but the row still reads as one line.')
+        : 'Past 100 ms you start waiting for the last word.';
+      t = '<b>Word by word.</b> Each row comes in when you reach it. Every word rises and fades in over 460 ms, and each one starts ' + gap + ' ms after the one before. ' + feel;
+    }
+    if (Demo.reduced) t += ' <span class="note">Reduced motion is on, so the whole list shows at once, like on Elio’s page.</span>';
+    caption.innerHTML = t;
+  }
+
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+    say(); replay();
+  }
+  function replay() {
+    hideAll();
+    if (Demo.reduced) { rows.forEach((r, i) => play(i, 0)); shown = 5; tag(); strip(); return; }
+    auto = true; nextAt = clock + .3; strip();
+  }
+  function nextRow() {
+    auto = false;
+    if (Demo.reduced) return replay();
+    if (mode === 'all') { mode = 'word'; document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === 'word'))); say(); hideAll(); }
+    if (shown >= 5) hideAll();
+    reveal(shown);
+  }
+
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('next').addEventListener('click', nextRow);
+  $('replay').addEventListener('click', replay);
+  gapIn.addEventListener('input', () => {
+    gap = gapIn.valueAsNumber; gapRead.innerHTML = '<b>' + gap + '</b> ms';
+    if (mode === 'word') { say(); strip(); }
+  });
+  // on release, play the current row again with the new gap so you can feel it
+  gapIn.addEventListener('change', () => {
+    if (mode === 'all') { setMode('word'); return; }
+    if (Demo.reduced) return;
+    auto = false;
+    if (lit >= 0) reveal(lit); else reveal(0);
+  });
+  // a click or a tap on the list is the next row (a vertical swipe on a phone still scrolls the sheet)
+  let down = null;
+  Demo.pointer(stage, (st, e) => {
+    if (!e) { down = null; return; }
+    if (e.type === 'pointerdown') down = { x: st.x, y: st.y, t: performance.now() };
+    else if (e.type === 'pointerup' && down) {
+      if (Math.hypot(st.x - down.x, st.y - down.y) < 10 && performance.now() - down.t < 600 && st.y < $('tline').offsetTop) nextRow();
+      down = null;
+    }
+  });
+
+  Demo.loop(dt => {
+    clock += dt;
+    if (auto && clock >= nextAt) {
+      if (mode === 'all') { revealAll(); auto = false; }
+      else if (shown < 5) { reveal(shown); nextAt = clock + rowTime(lit) / 1000 + .5; if (shown >= 5) auto = false; }
+      else auto = false;
+    }
+    if (t0 >= 0 && frozen === null) { if (!paint()) t0 = -1; }
+  });
+
+  say();
+  if (Demo.reduced) replay(); else strip();
+  // a handle for testing: __stagger.freeze(2, 180) shows rows 1 and 2, and row 3 paused 180 ms into its reveal
+  window.__stagger = {
+    freeze(i, ms, all) {
+      auto = false;
+      if (all) { mode = 'all'; document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === 'all'))); say(); hideAll(); revealAll(); }
+      else { hideAll(); for (let j = 0; j < i; j++) { play(j, gap); stop(rows[j].el); } reveal(i); }
+      // pause the list part way, and let everything else (chips, bars) finish
+      document.getAnimations().forEach(a => { if (a.effect && list.contains(a.effect.target)) { a.pause(); a.currentTime = ms; } else a.finish(); });
+      frozen = ms; paint();
+    },
+    done() { auto = false; hideAll(); for (let j = 0; j < 5; j++) reveal(j); document.getAnimations().forEach(a => a.finish()); t0 = -1; frozen = null; paint(); },
+    state: () => ({ mode, gap, shown, lit, auto, overflow: rows.map(r => r.el.scrollWidth - r.el.clientWidth) })
+  };
+})();
+</script>
+</body>
+</html>

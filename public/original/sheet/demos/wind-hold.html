@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wind hold, Elio cheat sheet</title>
+<!--
+  WIND HOLD (scroll drives a control)
+
+  What it shows: Elio's wind section. With the hold, the section stays still while your scroll
+  takes the wind from calm to 60 km/h and back. You can still drag the dot, and the scroll follows it.
+  "No hold" is the same section without it: the section scrolls past like any other section and
+  the wind only changes while it crosses the middle of the frame.
+
+  The real numbers, from v14/studio.js (pin.windLength, windIn, windOut, windAt, throughWind)
+  and v14/index.html (showWind, previewWind):
+  1. The hold is 1.65 screen heights long (windLength = height * 1.65).
+  2. Calm holds for the first 7.5% of the hold (windIn .075). Gale begins at 89% (windOut .89).
+  3. The wind goes from 0 to 60 km/h (max = Math.max(60, the live reading)).
+  4. A fast wheel crosses the whole hold in no less than 1.24 s (step = windLength * dt / 1.24 each frame).
+  5. Dragging the dot seeks the matching scroll position (pin.jump(pin.windAt(value / max))),
+     so the next wheel tick carries on from where you let go.
+  Here the frame itself is the scroller: the stage is position: sticky inside a tall track, like the pinning demo.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  main { max-width: 1100px; margin: 0 auto; }
+  html.solo body { overflow: auto; min-height: 100vh; display: flex; align-items: center; padding: clamp(14px, 4vw, 48px) clamp(12px, 3vw, 32px); }
+  html.solo main { width: 100%; }
+
+  /* the stage is a window onto its own scroller. At either end the scroll goes back to the sheet. */
+  #stage { touch-action: pan-y; background: var(--ground); container-type: inline-size; }
+  .scroller { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch; touch-action: pan-y; outline: none; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .mono { font: 400 11px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+  .wrap { padding: 0 clamp(18px, 6%, 64px); }
+
+  .lead { height: calc(var(--vh) * .7); display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  .lead p.big { font-family: var(--disp); font-weight: 500; letter-spacing: -.035em; line-height: 1.05; font-size: clamp(22px, 3.4vw, 40px); max-width: 15em; color: var(--ink); }
+  .lead p.big b { font-weight: 500; color: var(--gold); }
+  .lead .down { width: 14px; height: 22px; stroke: var(--gold); fill: none; stroke-width: 1.4; }
+
+  /* the hold: one frame for the section itself plus 1.65 frames of scroll while it stays put */
+  .track { position: relative; height: calc(var(--vh) + var(--hold)); }
+  .pin { position: sticky; top: 0; height: var(--vh); overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center;
+    padding: clamp(44px, 7.5cqw, 78px) clamp(18px, 6%, 64px) clamp(12px, 2.4cqw, 26px); }
+  /* first try: no hold, the section is one frame tall and scrolls by */
+  .first .track { height: var(--vh); }
+  .first .pin { position: relative; }
+  .pin canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  .pin h2 { position: relative; font-family: var(--disp); font-weight: 500; letter-spacing: -.045em; line-height: 1.04; font-size: clamp(30px, 7.4cqw, 82px); color: var(--ink); text-wrap: balance; }
+  .pin h2 em { font-style: normal; color: var(--breeze); }
+
+  /* the control, after the page's .scalewrap: a note, a ruled track with twelve ticks, the dot, Calm and Gale */
+  .scalewrap { position: relative; margin-top: auto; width: min(100%, 560px); }
+  .note { font: 400 clamp(14px, 1.65cqw, 18px)/1.3 var(--text); color: var(--ink); letter-spacing: -.012em; text-transform: none; margin: 0 auto 2px; text-wrap: balance; }
+  .gtrack { position: relative; height: 44px; --f: 0; }
+  .rule { position: absolute; top: 50%; left: 10px; right: 10px; height: 1px;
+    background: linear-gradient(to right, var(--gold) calc(var(--f) * 100%), rgba(235, 231, 222, .32) calc(var(--f) * 100%)); }
+  .rule::before { content: ""; position: absolute; inset: -3px -1px; height: 7px;
+    background: linear-gradient(to right, var(--mute) 1px, transparent 1px) left center / calc((100% - 2px) / 12) 100%; }
+  #gauge { position: absolute; left: calc(var(--f) * 100%); top: 50%; width: 13px; height: 13px; transform: translate(-50%, -50%); border-radius: 50%;
+    background: var(--gold); box-shadow: 0 0 14px rgba(255, 190, 59, .55); }
+  #gauge::after { content: ""; position: absolute; inset: -7px; border: 1px solid var(--gold); border-radius: 50%; opacity: .45; transition: transform .3s var(--ease), opacity .3s; }
+  .gtrack:is(:hover, :focus-within) #gauge::after { opacity: .95; transform: scale(1.21); }
+  .gtrack:active #gauge::after { opacity: 1; transform: scale(1.45); }
+  /* the native slider does the work (touch, keys, focus). Its thumb is invisible and sits on the dot. */
+  #scale { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent;
+    touch-action: pan-y; cursor: grab; }
+  #scale:active { cursor: grabbing; }
+  #scale::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+  #scale::-moz-range-track { height: 44px; background: transparent; }
+  #scale::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 44px; background: none; border: 0; }
+  #scale::-moz-range-thumb { width: 20px; height: 44px; border: 0; background: none; }
+  #scale:focus-visible { outline: 1px solid var(--gold); outline-offset: 1px; }
+  .key { display: flex; justify-content: space-between; align-items: center; padding: 0 6px; }
+  #reading { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .reset { appearance: none; border: 0; background: none; color: var(--breeze); cursor: pointer; display: flex; gap: 8px; align-items: center; justify-content: center;
+    margin: 4px auto 0; min-height: 36px; padding: 0 8px; }
+  .reset svg { color: var(--gold); flex: none; }
+  .reset:hover { color: var(--gold); }
+  .reset:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+
+  .next { min-height: var(--vh); padding-top: clamp(40px, 12vh, 110px); }
+  .next h2 { font-family: var(--disp); font-weight: 500; letter-spacing: -.045em; line-height: .95; font-size: clamp(34px, 6.2vw, 72px); margin: 14px 0 16px; }
+  .next p.sub { color: var(--soft); max-width: 36em; }
+
+  /* the rail on the right: grey before, gold where the wind is set by scroll, grey after. Ticks mark Calm (7.5%) and Gale (89%). */
+  .rail { position: absolute; right: 10px; top: 14%; bottom: 14%; width: 3px; z-index: 6; pointer-events: none; }
+  .rail i { position: absolute; left: 1px; width: 1px; background: var(--rule); }
+  .rail i.hold { left: 0; width: 3px; border-radius: 2px; background: rgba(255, 190, 59, .3); }
+  .first .rail i.hold { background: rgba(169, 206, 255, .38); }
+  .rail s { position: absolute; left: -3px; width: 9px; height: 1px; background: rgba(255, 190, 59, .8); }
+  .first .rail s { display: none; }
+  .rail b { position: absolute; left: -3.5px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px rgba(255, 190, 59, .6); }
+  .tag.tr { right: 24px; }
+  .tag b.state { padding: 3px 6px; border-radius: 999px; border: 1px solid var(--rule); color: var(--soft); }
+  .tag b.state.on { color: var(--raw); background: var(--gold); border-color: var(--gold); }
+  .hint .arr { display: inline-block; margin-left: 6px; color: var(--gold); }
+
+  .caption { font: 400 14px/1.45 var(--text); color: var(--soft); padding: 10px 2px 0; max-width: 70ch; min-height: 3em; }
+  .caption b { color: var(--ink); font-weight: 500; }
+
+  @media (max-width: 560px) {
+    .tag.tl { display: none; }
+    .pin { padding: 46px 22px 10px 16px; }
+    .pin h2 { font-size: clamp(28px, 10cqw, 40px); }
+    .note { font-size: 13.5px; }
+    .reset { margin-top: 0; }
+    .lead p.big { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #gauge::after { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="scroller" id="scroller" tabindex="0" aria-label="A short page that scrolls inside this frame">
+      <section class="lead wrap">
+        <p class="mono">Scroll inside this frame</p>
+        <p class="big">Next is the wind. <b>Watch the dot</b> as you scroll.</p>
+        <svg class="down" viewBox="0 0 16 24" aria-hidden="true"><path d="M8 1v20M1 15l7 7 7-7"/></svg>
+      </section>
+
+      <section class="track" id="track" aria-labelledby="wind-force">
+        <div class="pin" id="pin">
+          <canvas id="strands" aria-hidden="true"></canvas>
+          <h2 id="wind-force">I draw with <em>wind.</em></h2>
+          <div class="scalewrap mono" id="scalewrap">
+            <p class="note" id="wind-note">Scroll or drag the dot to change the wind.</p>
+            <div class="gtrack" id="gtrack">
+              <div class="rule" aria-hidden="true"><i id="gauge"></i></div>
+              <input type="range" id="scale" min="0" max="60" step="0.1" value="0" aria-label="Wind speed" aria-describedby="wind-note">
+            </div>
+            <div class="key"><span>Calm</span><span id="reading">0 km/h</span><span>Gale</span></div>
+            <button type="button" class="reset mono" id="reset"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 .8 6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>Use sample wind · 9 km/h</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="next wrap">
+        <p class="mono">About Elio</p>
+        <h2>One pair of hands.<br>Four projects a year<span class="dot">.</span></h2>
+        <p class="sub">I’m a designer and developer in Paris. I make websites, shops and installations for artists and makers.</p>
+      </section>
+    </div>
+    <div class="rail" id="rail" aria-hidden="true"><i></i><i class="hold"></i><i></i><s></s><s></s><b></b></div>
+    <span class="tag tl" id="tl">Hold <b>1.65</b> screens</span>
+    <span class="tag tr">Section <b class="state" id="state">not held yet</b></span>
+    <span class="hint" id="hint">Scroll inside<span class="arr">↓</span></span>
+  </div>
+  <div class="bar">
+    <button class="chip" type="button" data-mode="hold" aria-pressed="true">With the hold</button>
+    <button class="chip" type="button" data-mode="first" aria-pressed="false">No hold</button>
+    <button class="chip" type="button" id="toTop">Back to the top</button>
+    <span class="sep"></span>
+    <span class="read">Hold <b id="readHold">0%</b> · Wind <b id="readKmh">0 km/h</b></span>
+  </div>
+  <p class="caption" id="caption"></p>
+</main>
+<script src="demo.js"></script>
+<script>
+(() => {
+  // The real numbers, from v14/studio.js
+  const HOLD = 1.65, IN = .075, OUT = .89, CROSS = 1.24, MAX = 60, SAMPLE = 9;
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), sc = $('scroller'), track = $('track'), cv = $('strands'), g = cv.getContext('2d');
+  const title = $('wind-force'), wrapEl = $('scalewrap'), scale = $('scale'), gtrack = $('gtrack'), reading = $('reading');
+  const readKmh = $('readKmh'), readHold = $('readHold'), stateEl = $('state'), tl = $('tl'), caption = $('caption'), hint = $('hint'), rail = $('rail');
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  Demo.hint(hint, stage);
+
+  const TEXT = {
+    hold: '<b>With the hold.</b> The section stays put for 1.65 heights of this frame while your scroll turns the wind from calm to 60 km/h, forward and back. Calm holds for the first 7.5%. Gale starts at 89%. A fast flick still takes 1.24 seconds to cross it. Drag the dot and the scroll follows.',
+    first: '<b>No hold.</b> The section scrolls past like any other, and the wind only changes while it crosses the middle of the frame. One flick and it is gone before you see the wind move. Drag the dot here and your next scroll snaps it back.',
+    reduced: ' Reduced motion is on, so the strands stay still and the scroll is not smoothed.'
+  };
+
+  let mode = 'hold', VH = 0, trackTop = 0, holdLen = 0, phone = false;
+  let windF = 0, drawF = 0;
+  let dotY = -1, dotF = 0;          // hold: where a drag sent the scroll, and the exact value it asked for
+  let manualY = -1, manualF = 0;    // first try: a drag that the next scroll will undo
+  let travel = 0, target = 0, driving = false, lastSet = -1;
+  let flow = 0, wave = 0, dirty = true;
+  let C = { w: 1, h: 1, dpr: 1 }, band = { cy: 0, room: 20 }, fade = null;
+
+  // pin.windAt: the scroll position for a wind fraction, inside the stretch between Calm and Gale
+  const windAt = f => trackTop + holdLen * (IN + (OUT - IN) * f);
+  // pin.throughWind: inside the hold, a fast wheel moves at most one full crossing per 1.24 s
+  function throughHold(from, to, dt) {
+    const lo = trackTop, hi = lo + holdLen, step = holdLen * dt / CROSS;
+    if (from < hi && to > lo && from < to) return Math.min(to, Math.max(lo, from) + step);
+    if (from > lo && to < hi && from > to) return Math.max(to, Math.min(hi, from) - step);
+    return to;
+  }
+
+  function measure() {
+    phone = stage.clientWidth < 560;
+    VH = sc.clientHeight; holdLen = Math.round(VH * HOLD);
+    stage.style.setProperty('--vh', VH + 'px'); stage.style.setProperty('--hold', holdLen + 'px');
+    trackTop = track.offsetTop;
+    // the strands live in the band between the heading and the control
+    const top = title.offsetTop + title.offsetHeight, bottom = wrapEl.offsetTop;
+    band = { cy: (top + bottom) / 2, room: Math.max(18, (bottom - top) / 2 - 10) };
+    C = Demo.fit(cv, phone ? 1.5 : 2);
+    fade = g.createLinearGradient(0, 0, C.w, 0);
+    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(.14, 'rgba(0,0,0,1)'); fade.addColorStop(.86, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+    layRail(); dirty = true; update();
+  }
+
+  function layRail() {
+    const total = Math.max(1, sc.scrollHeight - VH), P = v => clamp(v / total, 0, 1) * 100;
+    const [before, hold, after] = rail.querySelectorAll('i'), [calm, gale] = rail.querySelectorAll('s');
+    const lo = mode === 'hold' ? trackTop : trackTop - VH * .5, hi = mode === 'hold' ? trackTop + holdLen : trackTop + VH * .5;
+    before.style.top = '0'; before.style.height = P(lo) + '%';
+    hold.style.top = P(lo) + '%'; hold.style.height = (P(hi) - P(lo)) + '%';
+    after.style.top = P(hi) + '%'; after.style.height = (100 - P(hi)) + '%';
+    calm.style.top = P(trackTop + holdLen * IN) + '%'; gale.style.top = P(trackTop + holdLen * OUT) + '%';
+  }
+
+  function setWind(f) {
+    windF = f;
+    const kmh = Math.round(f * MAX * 10) / 10, label = (+kmh.toFixed(1)) + ' km/h';
+    if (reading.textContent !== label) { reading.textContent = label; readKmh.textContent = label; scale.setAttribute('aria-valuetext', label); }
+    if (Math.abs(scale.valueAsNumber - kmh) > .05) scale.value = kmh;
+    gtrack.style.setProperty('--f', f.toFixed(4));
+    if (Demo.reduced) { drawF = f; dirty = true; }
+  }
+
+  function update() {
+    const y = sc.scrollTop;
+    let p, f;
+    if (mode === 'hold') {
+      p = clamp((y - trackTop) / holdLen, 0, 1);
+      f = clamp((p - IN) / (OUT - IN), 0, 1);
+      if (dotY >= 0 && Math.abs(y - dotY) < 1.5) f = dotF; else dotY = -1;
+    } else {
+      // the first try: one frame of scroll, centred on the moment the section crosses the middle
+      p = clamp((y - trackTop + VH * .5) / VH, 0, 1);
+      f = p;
+      if (manualY >= 0 && Math.abs(y - manualY) < 1) f = manualF; else manualY = -1;
+    }
+    setWind(f);
+    const st = mode === 'first' ? 'no hold' : y < trackTop - 1 ? 'not held yet' : y <= trackTop + holdLen + 1 ? 'held' : 'let go';
+    if (stateEl.textContent !== st) { stateEl.textContent = st; stateEl.classList.toggle('on', st === 'held'); }
+    const hp = mode === 'hold' ? Math.round(p * 100) + '%' : 'none';
+    if (readHold.textContent !== hp) readHold.textContent = hp;
+    rail.querySelector('b').style.top = clamp(y / Math.max(1, sc.scrollHeight - VH), 0, 1) * 100 + '%';
+    if (y > 8) hint.classList.add('gone');
+  }
+
+  // the dot: in the hold it seeks the matching scroll position, like previewWind on the page
+  function fromDot(f) {
+    f = clamp(f, 0, 1);
+    if (mode === 'hold') {
+      driving = false;
+      sc.scrollTop = windAt(f);
+      dotY = sc.scrollTop; dotF = f; travel = target = dotY;
+    } else { manualY = sc.scrollTop; manualF = f; }
+    update();
+  }
+  scale.addEventListener('input', () => fromDot(scale.valueAsNumber / MAX));
+  scale.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { fromDot(SAMPLE / MAX); return; }
+    if (!/^Arrow(Right|Left|Up|Down)$/.test(e.key)) return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : -1;
+    fromDot((scale.valueAsNumber + dir * (e.shiftKey ? 5 : 1)) / MAX);
+  });
+  $('reset').addEventListener('click', () => fromDot(SAMPLE / MAX));
+
+  // The wheel, in the hold mode: eased like the page's scroll, and never faster than 1.24 s through the hold.
+  // At either end of this little page the wheel is left alone, so it carries on into the sheet.
+  sc.addEventListener('wheel', e => {
+    if (mode !== 'hold' || Demo.reduced || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? VH : 1);
+    if (!d) return;
+    const max = sc.scrollHeight - VH, y = sc.scrollTop;
+    if (!driving) travel = target = lastSet = y;
+    if (d < 0 && y <= .5 && target <= .5) return;
+    if (d > 0 && y >= max - .5 && target >= max - .5) return;
+    e.preventDefault();
+    target = clamp(target + d, 0, max);
+    driving = true; dotY = -1;
+  }, { passive: false });
+  sc.addEventListener('scroll', () => {
+    if (driving && Math.abs(sc.scrollTop - lastSet) > 2) driving = false;   // a finger, a key or the scrollbar took over
+    update();
+  }, { passive: true });
+
+  // Blue strands: dotted threads that flow left to right. Calm is one thin line. As the wind rises
+  // they spread apart, move faster, stretch into streaks and get brighter.
+  function draw(f) {
+    const { w, h, dpr } = C, { cy, room } = band;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    const N = phone ? 5 : 7, gap = phone ? 6 : 7;
+    const spread = room * (.015 + .5 * f), amp = room * (.1 + .17 * f), len = .8 + 17 * f * f;
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = 'round';
+    for (let k = 0; k < N; k++) {
+      const o = k / (N - 1) * 2 - 1, ph = k * 1.31, sp = 1 + .22 * Math.sin(k * 2.7);
+      const Y = x => { const u = x / w;
+        return cy + o * spread * (.78 + .22 * Math.sin(u * 4.4 + wave * .45 + ph))
+          + amp * Math.sin(u * 6.6 - wave + o * .5)
+          + amp * .55 * f * Math.sin(u * 17 - wave * 2.2 + ph * 1.7)
+          + room * .07 * f * f * Math.sin(u * 43 - wave * 4.4 + ph * 3.1); };
+      const path = new Path2D(), shift = ((flow * sp) % gap + gap) % gap;
+      for (let x = shift - gap * 3; x < w + gap * 3; x += gap) { path.moveTo(x - len, Y(x - len)); path.lineTo(x, Y(x)); }
+      const a = (.5 + .4 * f) * (1 - .4 * Math.abs(o));
+      g.lineWidth = 5 + 7 * f; g.strokeStyle = 'rgba(169,206,255,' + (a * .14).toFixed(3) + ')'; g.stroke(path);
+      g.lineWidth = 1.5 + 1.1 * f; g.strokeStyle = (o === 0 ? 'rgba(214,232,255,' : 'rgba(169,206,255,') + a.toFixed(3) + ')'; g.stroke(path);
+    }
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = fade; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  Demo.loop(dt => {
+    if (driving) {
+      const next = travel + (target - travel) * (1 - Math.exp(-dt * 7.5));
+      travel = throughHold(travel, next, dt);
+      if (Math.abs(target - travel) < .5) { travel = target; driving = false; }
+      sc.scrollTop = travel; lastSet = sc.scrollTop;
+    }
+    // only draw while the section is inside the frame
+    const y = sc.scrollTop, trackH = mode === 'hold' ? VH + holdLen : VH;
+    if (y + VH <= trackTop || y >= trackTop + trackH) return;
+    if (Demo.reduced) { if (dirty) { draw(drawF); dirty = false; } return; }
+    drawF += (windF - drawF) * (1 - Math.exp(-dt * 5));
+    flow += dt * (16 + 430 * drawF);
+    wave += dt * (.35 + 2.6 * drawF);
+    draw(drawF);
+  });
+
+  function setMode(m, keepScroll) {
+    mode = m; driving = false; dotY = manualY = -1;
+    stage.classList.toggle('first', m === 'first');
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+    tl.innerHTML = m === 'hold' ? 'Hold <b>1.65</b> screens' : 'Hold <b>none</b>';
+    caption.innerHTML = TEXT[m] + (Demo.reduced ? TEXT.reduced : '');
+    measure();
+    // start just above the section, so the next scroll goes straight into it
+    if (!keepScroll) { sc.scrollTop = Math.max(0, trackTop - VH * .45); travel = target = sc.scrollTop; update(); }
+  }
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }));
+  $('toTop').addEventListener('click', () => { driving = false; sc.scrollTo({ top: 0, behavior: Demo.reduced ? 'auto' : 'smooth' }); });
+
+  new ResizeObserver(measure).observe(stage);
+  document.fonts.ready.then(measure);
+  setMode('hold', true);
+  // a handle for testing from the console: __wind.at(.5), __wind.y(400), __wind.mode('first')
+  window.__wind = { at: f => { sc.scrollTop = windAt(f); update(); }, y: v => { sc.scrollTop = v; update(); }, mode: setMode,
+    info: () => ({ VH, trackTop, holdLen, y: sc.scrollTop, max: sc.scrollHeight - VH, kmh: +(windF * MAX).toFixed(1), hold: readHold.textContent, state: stateEl.textContent, driving }) };
+})();
+</script>
+</body>
+</html>

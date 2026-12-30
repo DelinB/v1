@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light behind the sitter · Elio cheat sheet</title>
+<link rel="stylesheet" href="demo.css">
+<style>
+  .stage { touch-action: pan-y; background: var(--raw); }
+  .tag { text-shadow: 0 1px 10px rgba(17, 19, 21, .95), 0 0 3px rgba(17, 19, 21, .9); }
+  .field b { color: var(--gold); font-weight: 400; font-variant-numeric: tabular-nums; }
+  @media (max-width: 560px) { .tag.tr, .tag.br { display: none; } .hint { bottom: 40px; } }
+  .bar .field { max-width: 340px; }
+  .caption { font: 400 14px/1.45 var(--text); color: var(--soft); padding: 10px 2px 0; max-width: 66ch; min-height: 4.4em; }
+  .caption b { color: var(--ink); font-weight: 500; }
+  .caption .warn { color: #ff8a5c; }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="c" aria-label="Elio sketching at his desk. A warm beam of light falls behind him and flakes of pigment drift down through it."></canvas>
+  <div class="loading" id="loading">Loading the photo</div>
+  <div class="tag tl" id="tl"></div>
+  <div class="tag tr" id="tr"></div>
+  <div class="tag bl" id="bl"></div>
+  <div class="tag br" id="br"></div>
+  <div class="hint" id="hint"></div>
+</div>
+<div class="bar" id="bar">
+  <button class="chip" data-mode="together" aria-pressed="true">Together</button>
+  <button class="chip" data-mode="beam" aria-pressed="false">Beam alone</button>
+  <button class="chip" data-mode="portrait" aria-pressed="false">Portrait alone</button>
+  <span class="sep"></span>
+  <button class="chip" id="mask" aria-pressed="true">Mask</button>
+  <label class="field"><span>Flakes <b id="n">103</b></span><input class="range" id="count" type="range" min="0" max="103" step="1" value="103" aria-label="Number of pigment flakes"></label>
+</div>
+<p class="caption" id="caption"></p>
+
+<script src="demo.js"></script>
+<script>
+(() => {
+  // ?still shows the reduced-motion frame, ?matte shows the mask itself in white.
+  const Q = new URLSearchParams(location.search);
+  const STILL = Demo.reduced || Q.has('still'), SHOW_MATTE = Q.has('matte');
+  const stage = document.getElementById('stage'), cv = document.getElementById('c'), loading = document.getElementById('loading');
+  const tl = document.getElementById('tl'), tr = document.getElementById('tr'), bl = document.getElementById('bl'), br = document.getElementById('br');
+  const hint = document.getElementById('hint'), caption = document.getElementById('caption');
+  const maskChip = document.getElementById('mask'), slider = document.getElementById('count');
+  const compact = matchMedia('(max-width: 560px)').matches;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const N = compact ? 40 : 103;                 // the page's own counts: 103 flakes on desktop, 40 on compact layouts
+  const STILL_T = 9.4;                          // the moment the still frame shows
+
+  const gl = cv.getContext('webgl', { antialias: true, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+  if (!gl) { loading.textContent = 'This demo needs WebGL'; return; }
+
+  // ---------- Sky Rays, flat: light through three window gaps, parallel because the sun is far away ----------
+  // The beam is a formula, evaluated per pixel. Nothing of it is in the photo.
+  const SUN = `
+    uniform vec2 uSrc, uDir;
+    uniform float uUnit, uA0, uTime;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+    float slat(float x, float c, float w) { float d = (x - c) / w; return exp(-d * d); }
+    float sun(vec2 px) {
+      vec2 q = (px - uSrc) / uUnit;
+      float along = dot(q, uDir), across = dot(q, vec2(-uDir.y, uDir.x));
+      float w = .026 + .05 * max(along, 0.);
+      float l = .95 * slat(across, 0., w) + .62 * slat(across, -.15, w * .72) + .42 * slat(across, .135, w * .46);
+      l += .2 * exp(-across * across * 9.);
+      float air = noise(vec2(along * 2.4 - uTime * .07, across * 24. + uTime * .015));
+      l *= .76 + .44 * air;
+      return l * smoothstep(0., .14, along) * min(1.7, exp(-(along - uA0) * 1.05));
+    }`;
+
+  const QUAD_VS = `
+    attribute vec2 aPos; uniform vec2 uRes; varying vec2 vPx;
+    void main() { vPx = vec2((aPos.x * .5 + .5) * uRes.x, (.5 - aPos.y * .5) * uRes.y); gl_Position = vec4(aPos, 0., 1.); }`;
+  const QUAD_FS = `
+    precision highp float;
+    varying vec2 vPx;
+    uniform vec2 uRes; uniform vec4 uImg;
+    uniform sampler2D uPhoto, uMatte;
+    uniform float uPhotoW, uBeamW, uMaskW, uGhost, uShowMatte;
+    ${SUN}
+    void main() {
+      vec2 uv = (vPx - uImg.xy) / uImg.zw;
+      float inside = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
+      vec3 photo = texture2D(uPhoto, uv).rgb * inside;
+      float matte = texture2D(uMatte, uv).r * inside;
+      vec2 c = vPx / uRes - vec2(.5, .42);
+      vec3 ground = mix(vec3(.082, .09, .1), vec3(.058, .066, .074), clamp(dot(c, c) * 2.4, 0., 1.));
+      // the photo is light on black, so it sits on the ground by its own brightness at the edge, fully inside the mask
+      float cover = max(smoothstep(0., .06, max(photo.r, max(photo.g, photo.b))), smoothstep(.5, .9, matte));
+      vec3 base = photo * uPhotoW + ground * (1. - cover * uPhotoW);
+      // the beam is drawn first, then the mask takes it off him
+      float l = sun(vPx) * uBeamW * (1. - matte * uMaskW);
+      vec3 warm = l * mix(vec3(1., .47, .16), vec3(1., .8, .5), clamp(l * 1.3, 0., 1.)) * .6;
+      vec3 col = 1. - (1. - base) * (1. - warm);
+      float edge = (1. - smoothstep(0., .17, abs(matte - .5))) * inside;
+      col += vec3(1., .745, .231) * edge * uGhost * .55;
+      col = mix(col, vec3(matte), uShowMatte);
+      col += (hash(gl_FragCoord.xy + fract(uTime)) - .5) / 255.;
+      gl_FragColor = vec4(col, 1.);
+    }`;
+  const FLAKE_VS = `
+    attribute vec2 aPos; attribute vec4 aCol; uniform vec2 uRes; varying vec2 vPx; varying vec4 vCol;
+    void main() { vPx = aPos; vCol = aCol; gl_Position = vec4(aPos.x / uRes.x * 2. - 1., 1. - aPos.y / uRes.y * 2., 0., 1.); }`;
+  const FLAKE_FS = `
+    precision highp float;
+    varying vec2 vPx; varying vec4 vCol;
+    uniform vec4 uImg; uniform sampler2D uMatte; uniform float uBeamW, uMaskW;
+    ${SUN}
+    void main() {
+      vec2 uv = (vPx - uImg.xy) / uImg.zw;
+      float inside = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
+      float hide = texture2D(uMatte, uv).r * inside * uMaskW;
+      // a flake glows when it drifts through the beam, and the same mask keeps it behind him
+      float a = vCol.a * (.3 + 1.45 * sun(vPx)) * (1. - hide) * uBeamW;
+      gl_FragColor = vec4(vCol.rgb * a, 1.);
+    }`;
+
+  const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+  const program = (vs, fs, names) => {
+    const p = gl.createProgram(); gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+    const u = {}; names.forEach(n => u[n] = gl.getUniformLocation(p, n));
+    return { p, u, aPos: gl.getAttribLocation(p, 'aPos'), aCol: gl.getAttribLocation(p, 'aCol') };
+  };
+  const SHARED = ['uRes', 'uImg', 'uMatte', 'uBeamW', 'uMaskW', 'uSrc', 'uDir', 'uUnit', 'uA0', 'uTime'];
+  const quad = program(QUAD_VS, QUAD_FS, SHARED.concat(['uPhoto', 'uPhotoW', 'uGhost', 'uShowMatte']));
+  const flake = program(FLAKE_VS, FLAKE_FS, SHARED);
+
+  const quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const flakeBuf = gl.createBuffer();
+  const texture = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+  const photoTex = texture(), matteTex = texture();
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.clearColor(17 / 255, 19 / 255, 21 / 255, 1);
+
+  // ---------- the soft mask, made from the photo itself ----------
+  // The backdrop is pure black, so anything brighter than black counts as Elio (and his stool and the vase).
+  const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  function spread(src, w, h, r, grow) {                                     // a max filter grows the shape, a min filter shrinks it
+    const pick = grow ? Math.max : Math.min, tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = src[y * w + x]; for (let k = -r; k <= r; k++) v = pick(v, src[y * w + Math.min(w - 1, Math.max(0, x + k))]); tmp[y * w + x] = v; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = tmp[y * w + x]; for (let k = -r; k <= r; k++) v = pick(v, tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x]); out[y * w + x] = v; }
+    return out;
+  }
+  function blur(src, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h), n = 2 * r + 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -r; k <= r; k++) s += src[y * w + Math.min(w - 1, Math.max(0, x + k))]; tmp[y * w + x] = s / n; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -r; k <= r; k++) s += tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x]; out[y * w + x] = s / n; }
+    return out;
+  }
+  function buildMatte(img) {
+    const MW = 200, MH = Math.round(MW * img.naturalHeight / img.naturalWidth);
+    const c = document.createElement('canvas'); c.width = MW; c.height = MH;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, MW, MH);
+    const px = g.getImageData(0, 0, MW, MH).data;
+    const n = MW * MH;
+    let m = new Float32Array(n);
+    for (let i = 0; i < n; i++) m[i] = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) > 2 ? 1 : 0;      // 1. threshold just above black
+    // 2. The darkest folds of his sweater are black too and leave small islands inside him. Fill those.
+    //    Big black islands stay open: they are the gaps in the stool, and the light may pass there.
+    const seen = new Uint8Array(n), stack = new Int32Array(n), island = new Int32Array(n);
+    for (let s0 = 0; s0 < n; s0++) {
+      if (m[s0] || seen[s0]) continue;
+      let top = 0, size = 0, open = false; seen[s0] = 1; stack[top++] = s0;
+      while (top) {
+        const i = stack[--top], x = i % MW, y = (i / MW) | 0; island[size++] = i;
+        if (x === 0 || y === 0 || x === MW - 1 || y === MH - 1) open = true;
+        if (x > 0 && !m[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack[top++] = i - 1; }
+        if (x < MW - 1 && !m[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack[top++] = i + 1; }
+        if (y > 0 && !m[i - MW] && !seen[i - MW]) { seen[i - MW] = 1; stack[top++] = i - MW; }
+        if (y < MH - 1 && !m[i + MW] && !seen[i + MW]) { seen[i + MW] = 1; stack[top++] = i + MW; }
+      }
+      if (!open && size < 200) for (let k = 0; k < size; k++) m[island[k]] = 1;
+    }
+    m = spread(m, MW, MH, 1, false);                                                                        // 3. pull the edge in one step, off the faint glow around his hair
+    m = blur(blur(m, MW, MH, 1), MW, MH, 1);                                                                // 4. blur, so the light fades across his edge instead of stopping dead
+    const bytes = new Uint8Array(m.length); for (let i = 0; i < m.length; i++) bytes[i] = Math.round(m[i] * 255);
+    gl.bindTexture(gl.TEXTURE_2D, matteTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, MW, MH, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, bytes);
+  }
+
+  // ---------- layout ----------
+  const img = new Image();
+  const rect = { x: 0, y: 0, w: 1, h: 1 };
+  let W = 1, H = 1, dpr = 1, ready = false, photoKey = '';
+  function resize() {
+    const f = Demo.fit(cv, 2); W = f.w; H = f.h; dpr = f.dpr;
+    const ar = img.naturalWidth / img.naturalHeight;
+    // a touch taller than the stage, so his hair and the stool's feet meet the edges instead of a cut line
+    rect.h = Math.min(H * 1.01, W * 1.01 / ar); rect.w = rect.h * ar;
+    rect.x = W * (compact ? .5 : .41) - rect.w / 2; rect.y = H - rect.h + H * .002;
+    // The photo goes up at the size it is shown, so it stays sharp without mipmaps.
+    const pw = Math.max(1, Math.round(rect.w * dpr)), ph = Math.max(1, Math.round(rect.h * dpr)), key = pw + 'x' + ph;
+    if (key !== photoKey) {
+      photoKey = key;
+      const c = document.createElement('canvas'); c.width = pw; c.height = ph;
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, pw, ph);
+      gl.bindTexture(gl.TEXTURE_2D, photoTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c);
+    }
+    gl.viewport(0, 0, cv.width, cv.height);
+    if (STILL) render(STILL_T);
+  }
+
+  // ---------- the beam: anchored behind his neck, entering from the top right corner ----------
+  const ANCHOR = compact ? [.71, .2] : [.73, .22];   // a point behind his neck, in photo fractions
+  const BASE = compact ? .64 : .5;                   // 37 or 29 degrees below the horizon, so it enters near the top right corner
+  let aim = 0, aimTarget = 0;
+  const beam = { src: [0, 0], dir: [-1, 0], a0: 0 };
+  function aimBeam(t) {
+    const th = BASE + aim * .075 + (STILL ? 0 : .012 * Math.sin(t * .21));
+    const dx = -Math.cos(th), dy = Math.sin(th);
+    const ax = rect.x + ANCHOR[0] * rect.w, ay = rect.y + ANCHOR[1] * rect.h;
+    // walk back along the beam to the edge it comes in through, top or right
+    const back = Math.min(ay / dy, (W - ax) / -dx) + rect.h * .05;
+    beam.src = [ax - dx * back, ay - dy * back]; beam.dir = [dx, dy]; beam.a0 = back / rect.h;
+  }
+
+  // ---------- Falling Leaves, with flakes of paint: one draw, each flake turning as it falls ----------
+  const SHAPE = [[-.61, -.31, 0], [.38, -.42, 0], [.63, .16, .19], [-.16, .47, 0], [-.54, .17, .11]];
+  const TRI = [0, 1, 2, 0, 2, 3, 0, 3, 4];
+  const salt = new Float32Array(N * 4); let seed = 739;
+  for (let j = 0; j < salt.length; j++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; salt[j] = seed / 4294967296; }
+  const verts = new Float32Array(N * TRI.length * 6), P = new Float32Array(10);
+  const fract = v => v - Math.floor(v);
+  function flakes(t, n) {
+    let o = 0;
+    for (let i = 0; i < n; i++) {
+      const sx = salt[i * 4], sy = salt[i * 4 + 1], k = salt[i * 4 + 2], sw = salt[i * 4 + 3];
+      const rate = .42 + .8 * sx;
+      const pitch = sw * 6.2832 + t * rate, roll = sy * 6.2832 + t * (.2 + .38 * k);
+      const fall = fract(sy + t * (.02 + .03 * k + .01 * sw));
+      const slip = .02 * Math.cos(pitch) / rate + .022 * Math.sin(t * .37 + fall * 3.4);
+      const X = (sx * 1.06 - .03) * W + slip * H, Y = (fall * 1.2 - .1) * H;
+      const fade = smooth(0, .1, Y / H) * (1 - smooth(.86, 1, Y / H));
+      const span = Math.max(1.6, (.0034 + .009 * k * k + .002 * sy) * rect.h * (compact ? 1.3 : 1.15));
+      const sq = .37 + .32 * sw, cp = Math.cos(pitch), sp = Math.sin(pitch), rr = roll + .24 * sp, cr = Math.cos(rr), sr = Math.sin(rr);
+      for (let v = 0; v < 5; v++) {
+        const x = SHAPE[v][0], y = SHAPE[v][1] * sq * cp - SHAPE[v][2] * .71 * sp;   // pitch turns it edge-on, roll spins it
+        P[v * 2] = X + (x * cr - y * sr) * span; P[v * 2 + 1] = Y + (x * sr + y * cr) * span;
+      }
+      const back = (P[2] - P[0]) * (P[5] - P[1]) - (P[3] - P[1]) * (P[4] - P[0]) < 0;
+      const lit = .68 + .41 * Math.abs(cp);
+      let r = .61 + .39 * k, g = .29 + .4 * k, b = .09 + .2 * k;                      // rust to gold
+      if (back) { r += (.94 - r) * .48; g += (.83 - g) * .48; b += (.63 - b) * .48; } // the back of a flake is paler
+      const a = (.43 + .57 * k) * fade;
+      for (const v of TRI) { verts[o++] = P[v * 2]; verts[o++] = P[v * 2 + 1]; verts[o++] = r * lit; verts[o++] = g * lit; verts[o++] = b * lit; verts[o++] = a; }
+    }
+    return o / 6;
+  }
+
+  // ---------- modes ----------
+  const MODES = {
+    together: { photo: 1, beam: 1, name: 'Together' },
+    beam: { photo: 0, beam: 1, name: 'Beam alone' },
+    portrait: { photo: 1, beam: 0, name: 'Portrait alone' }
+  };
+  let mode = 'together', maskOn = true, count = STILL ? Math.min(N, 28) : N;
+  const w = { photo: 1, beam: 1, mask: 1 };
+  slider.max = N; slider.value = count;
+
+  function words() {
+    if (mode === 'portrait') return '<b>The photo alone.</b> Elio at his desk on a plain black background. No ray and no flakes. Both are added live by the page.';
+    if (mode === 'beam') return maskOn
+      ? '<b>The beam alone.</b> It is drawn in code and was never in the photo. The gap in the light is the mask. Here it is cut from the photo, since anything brighter than the black background is Elio. On his page it is a soft oval around him.'
+      : '<b>The beam alone, no mask.</b> Nothing is cut out, so all of this light would land on him. The gold line shows where he sits.';
+    if (!maskOn) return '<b class="warn">Mask off.</b> The same beam now washes straight across his face and sweater. Nothing else changed. The mask is what puts the light behind him.';
+    if (!count) return '<b>No flakes.</b> The light is still there, but the scene goes still. One slow thing behind your subject is enough to make it breathe.';
+    return '<b>The light is not in the photo.</b> A beam is drawn behind Elio and a soft mask keeps it off him. ' +
+      (compact ? 'Forty flakes of pigment drift down through it, behind him too. A big screen gets about a hundred.' : 'About a hundred flakes of pigment drift down through it, behind him too.');
+  }
+  function label() {
+    tl.innerHTML = (compact ? '' : 'Layers · ') + '<b>' + MODES[mode].name + '</b>';
+    tr.innerHTML = mode === 'portrait' ? 'No flakes' : '<b>' + count + '</b> flakes';
+    document.getElementById('n').textContent = count;
+    bl.innerHTML = maskOn ? 'Mask <b>on</b>' : 'Mask off';
+    br.textContent = mode === 'portrait' ? 'Just the photo' : 'Sky Rays · Falling Leaves';
+    caption.innerHTML = words();
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    maskChip.setAttribute('aria-pressed', String(maskOn));
+    if (STILL && ready) render(STILL_T);
+  }
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; label(); }));
+  maskChip.addEventListener('click', () => { maskOn = !maskOn; label(); });
+  slider.addEventListener('input', () => { count = Math.min(N, +slider.value); label(); });
+
+  // ---------- pointer: tilt the light a little ----------
+  hint.textContent = coarse ? 'Drag to tilt the light' : 'Move to tilt the light';
+  Demo.hint(hint, stage);
+  let hintTimer = 0;
+  Demo.pointer(stage, st => {
+    const on = coarse ? st.down : st.inside;
+    aimTarget = on ? Math.max(-1, Math.min(1, (st.x / W - .5) * 2)) : 0;
+    if (on && !hintTimer) hintTimer = setTimeout(() => hint.classList.add('gone'), 1400);
+    if (STILL && ready) { aim = aimTarget; render(STILL_T); }
+  });
+
+  // ---------- draw ----------
+  function shared(pr, t) {
+    const u = pr.u;
+    gl.uniform2f(u.uRes, W, H); gl.uniform4f(u.uImg, rect.x, rect.y, rect.w, rect.h);
+    gl.uniform1f(u.uBeamW, w.beam); gl.uniform1f(u.uMaskW, w.mask);
+    gl.uniform2f(u.uSrc, beam.src[0], beam.src[1]); gl.uniform2f(u.uDir, beam.dir[0], beam.dir[1]);
+    gl.uniform1f(u.uUnit, rect.h); gl.uniform1f(u.uA0, beam.a0); gl.uniform1f(u.uTime, t);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, matteTex); gl.uniform1i(u.uMatte, 1);
+  }
+  function render(t) {
+    if (STILL) { const m = MODES[mode]; w.photo = m.photo; w.beam = m.beam; w.mask = maskOn ? 1 : 0; }   // no fades in the still
+    aimBeam(t);
+    gl.disable(gl.BLEND);
+    gl.useProgram(quad.p); shared(quad, t);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, photoTex); gl.uniform1i(quad.u.uPhoto, 0);
+    gl.uniform1f(quad.u.uPhotoW, w.photo); gl.uniform1f(quad.u.uGhost, 1 - w.photo); gl.uniform1f(quad.u.uShowMatte, SHOW_MATTE ? 1 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.enableVertexAttribArray(quad.aPos); gl.vertexAttribPointer(quad.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disableVertexAttribArray(quad.aPos);
+    if (w.beam > .002 && count > 0 && !SHOW_MATTE) {
+      const n = flakes(t, count);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(flake.p); shared(flake, t);
+      gl.bindBuffer(gl.ARRAY_BUFFER, flakeBuf); gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, n * 6), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(flake.aPos); gl.vertexAttribPointer(flake.aPos, 2, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(flake.aCol); gl.vertexAttribPointer(flake.aCol, 4, gl.FLOAT, false, 24, 8);
+      gl.drawArrays(gl.TRIANGLES, 0, n);
+      gl.disableVertexAttribArray(flake.aPos); gl.disableVertexAttribArray(flake.aCol);
+    }
+  }
+  let clock = 0;
+  function frame(dt) {
+    clock += dt;
+    const k = 1 - Math.exp(-dt * 5.5), m = MODES[mode];
+    w.photo += (m.photo - w.photo) * k; w.beam += (m.beam - w.beam) * k; w.mask += ((maskOn ? 1 : 0) - w.mask) * k;
+    aim += (aimTarget - aim) * (1 - Math.exp(-dt * 2.2));
+    render(clock + 3);
+  }
+
+  img.onload = () => {
+    buildMatte(img);
+    ready = true;
+    loading.remove();
+    resize();
+    new ResizeObserver(resize).observe(stage);
+    label();
+    if (STILL) render(STILL_T); else Demo.loop(frame);
+    Demo.post();
+  };
+  img.src = '../media/elio-at-work.webp';
+  label();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scroll pinning, Elio cheat sheet</title>
+<!--
+  SCROLL PINNING
+
+  What it shows: the "How I work" section stays in place while you scroll through five steps.
+  The heading never moves. The copy and the drawing beside it change with each step.
+  After the fifth step the section lets go and the next one scrolls up as normal.
+
+  How it works (no library, just position: sticky):
+  1. .track is a tall box: one screen for the section itself plus some scroll distance per step.
+  2. .pin sits inside it with position: sticky and top: 0, so it stays put while the track scrolls past.
+     When the track runs out, the pin leaves with it. That is the natural release after step five.
+  3. The step is just how far you are into the track: Math.floor(scrolled / stepDistance).
+  4. A tab click scrolls to that step's distance, so going back works the same way as going forward.
+  5. "Reduced motion layout" turns the sticky off and stacks the five steps one under the other.
+  The frame itself is the scroller here, so the demo scrolls inside its own box.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  main { max-width: 1100px; margin: 0 auto; }
+  html.solo body { overflow: auto; min-height: 100vh; display: flex; align-items: center; padding: clamp(14px, 4vw, 48px) clamp(12px, 3vw, 32px); }
+  html.solo main { width: 100%; }
+
+  /* the stage is a window onto its own scroller. At either end the scroll goes back to the sheet. */
+  #stage { touch-action: pan-y; background: var(--ground); }
+  .scroller { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch; touch-action: pan-y; outline: none; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .mono { font: 400 11px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+  .wrap { padding: 0 clamp(18px, 6%, 64px); }
+
+  .lead { height: calc(var(--vh) * .7); display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  .lead p.big { font-family: var(--disp); font-weight: 500; letter-spacing: -.035em; line-height: 1.05; font-size: clamp(22px, 3.4vw, 40px); max-width: 16em; color: var(--ink); }
+  .lead p.big b { font-weight: 500; color: var(--gold); }
+  .lead .down { width: 14px; height: 22px; stroke: var(--gold); fill: none; stroke-width: 1.4; }
+
+  .track { position: relative; height: calc(var(--vh) + var(--step) * 5); }
+  .pin { position: sticky; top: 0; height: var(--vh); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "head art" "copy art"; column-gap: 5%; padding: clamp(20px, 6.5%, 64px) clamp(18px, 6%, 64px); align-items: start; }
+  .head { grid-area: head; }
+  .meta { display: flex; justify-content: space-between; color: var(--gold); }
+  .head h3 { font-family: var(--disp); font-weight: 500; letter-spacing: -.045em; line-height: .92; font-size: clamp(40px, 7.4vw, 84px); margin: 14px 0 18px; color: var(--ink); }
+  .head h3 em { font-style: normal; color: var(--breeze); }
+  .tabs { display: flex; gap: clamp(12px, 2.4vw, 26px); flex-wrap: wrap; }
+  .tabs button { appearance: none; border: 0; background: none; color: var(--soft); font: 400 clamp(14px, 1.6vw, 17px)/1 var(--text); padding: 8px 0; cursor: pointer; position: relative; }
+  .tabs button::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); }
+  .tabs button[aria-selected="true"] { color: var(--gold); }
+  .tabs button[aria-selected="true"]::before { transform: scaleX(1); }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button:focus-visible { outline: 1px solid var(--gold); outline-offset: 3px; }
+
+  /* each step holds its drawing and its copy. In the pinned layout their parts share two grid areas. */
+  .step { display: contents; }
+  .copy { grid-area: copy; align-self: start; margin-top: clamp(10px, 4vh, 40px); max-width: 30em; opacity: 0; transform: translateY(12px); transition: opacity .45s, transform .6s var(--ease); pointer-events: none; }
+  .copy h4 { font-family: var(--disp); font-weight: 500; letter-spacing: -.03em; font-size: clamp(19px, 2.3vw, 27px); line-height: 1.1; margin-bottom: 10px; color: var(--ink); }
+  .copy p { color: var(--soft); font-size: clamp(14px, 1.45vw, 16px); line-height: 1.55; }
+  .art { grid-area: art; align-self: center; justify-self: center; width: 100%; max-width: 420px; aspect-ratio: 1; opacity: 0; transition: opacity .5s; }
+  .art svg { width: 100%; height: 100%; overflow: visible; }
+  .step.on .copy { opacity: 1; transform: none; pointer-events: auto; }
+  .step.on .art { opacity: 1; }
+  .art .ln { fill: none; stroke: rgba(235, 231, 222, .86); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.2s var(--ease) var(--d, 0s); }
+  .art .ln.soft { stroke: rgba(235, 231, 222, .4); }
+  .art .ln.gold { stroke: var(--gold); }
+  .art .ln.txt { stroke-dasharray: 1600; stroke-dashoffset: 1600; transition-duration: 1.8s; }
+  .art .fade { opacity: 0; transition: opacity .8s var(--d, .4s); }
+  .step.on .art .ln { stroke-dashoffset: 0; }
+  .step.on .art .fade { opacity: 1; }
+  .art text.mono-s { font: 400 11px var(--mono); letter-spacing: .12em; fill: var(--soft); text-transform: uppercase; }
+
+  .next { min-height: var(--vh); padding-top: clamp(40px, 12vh, 110px); position: relative; overflow: hidden; }
+  .next h2 { font-family: var(--disp); font-weight: 500; letter-spacing: -.045em; line-height: .95; font-size: clamp(38px, 6.6vw, 76px); margin: 14px 0 16px; }
+  .next p.sub { color: var(--soft); }
+  .roofs { position: absolute; left: 0; right: 0; bottom: 0; height: 32%; }
+  .roofs img { position: absolute; bottom: 0; height: 62%; opacity: .92; }
+  .roofs .torino { left: -4%; height: 54%; }
+  .roofs .paris { right: -6%; }
+  .roofs .boat { left: 44%; bottom: 30%; height: 46%; }
+
+  /* the rail on the right shows where the pin holds: grey before, gold while pinned, grey after */
+  .rail { position: absolute; right: 10px; top: 14%; bottom: 14%; width: 3px; z-index: 6; pointer-events: none; }
+  .rail i { position: absolute; left: 1px; width: 1px; background: var(--rule); }
+  .rail i.hold { left: 0; width: 3px; border-radius: 2px; background: rgba(255, 190, 59, .3); }
+  .rail s { position: absolute; left: -3px; width: 9px; height: 1px; background: rgba(255, 190, 59, .8); }
+  .rail b { position: absolute; left: -3.5px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px rgba(255, 190, 59, .6); }
+  .tag.tr { right: 24px; }
+  .tag b.state { padding: 3px 6px; border-radius: 999px; border: 1px solid var(--rule); color: var(--soft); }
+  .tag b.state.pinned { color: var(--raw); background: var(--gold); border-color: var(--gold); }
+  .hint .arr { display: inline-block; margin-left: 6px; color: var(--gold); }
+
+  /* phone: one column, the drawing between the tabs and the copy */
+  @media (max-width: 560px) {
+    .pin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "head" "art" "copy"; padding: 42px 24px 20px 18px; }
+    .stacked .step { grid-template-columns: 92px 1fr; gap: 16px; }
+    .head h3 { margin: 10px 0 10px; }
+    .tabs { gap: 11px; } .tabs button { font-size: 13.5px; padding: 6px 0; }
+    .art { max-width: none; width: auto; height: 100%; max-height: 100%; min-height: 0; }
+    .copy { margin-top: 6px; } .copy h4 { font-size: 18px; margin-bottom: 6px; } .copy p { font-size: 13.5px; line-height: 1.45; }
+    .roofs { height: 24%; }
+  }
+
+  /* the reduced motion layout: no sticky, the five steps stacked one under the other */
+  .stacked .track { height: auto; }
+  .stacked .pin { position: static; height: auto; display: block; }
+  .stacked .tabs { margin-bottom: 8px; }
+  .stacked .step { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 6%; align-items: center; padding: 22px 0; border-top: 1px solid var(--rule); scroll-margin-top: 12px; }
+  .stacked .copy, .stacked .art { grid-area: auto; opacity: 1; transform: none; margin: 0; transition: none; pointer-events: auto; }
+  .stacked .art { max-width: 220px; height: auto; width: 100%; }
+  .stacked .art .ln { stroke-dashoffset: 0; transition: none; }
+  .stacked .art .fade { opacity: 1; transition: none; }
+  #stage.is-stacked .rail .hold, #stage.is-stacked .rail s { display: none; }
+  @media (prefers-reduced-motion: reduce) { .copy, .art, .art .ln, .art .fade { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="scroller" id="scroller" tabindex="0" aria-label="A short page that scrolls inside this frame">
+      <section class="lead wrap">
+        <p class="mono">Scroll inside this frame</p>
+        <p class="big">The heading below will stay put for <b>five steps</b>, then let go.</p>
+        <svg class="down" viewBox="0 0 16 24" aria-hidden="true"><path d="M8 1v20M1 15l7 7 7-7"/></svg>
+      </section>
+
+      <section class="track" id="track">
+        <div class="pin" id="pin">
+          <header class="head">
+            <p class="meta mono"><span>Inside Maison Verre</span><span id="count">01 / 05</span></p>
+            <h3>How I <em>work</em><span class="dot">.</span></h3>
+            <div class="tabs" role="tablist" aria-label="Steps" id="tabs">
+              <button type="button" role="tab" aria-selected="true">Brief</button>
+              <button type="button" role="tab" aria-selected="false">Type</button>
+              <button type="button" role="tab" aria-selected="false">Objects</button>
+              <button type="button" role="tab" aria-selected="false">Motion</button>
+              <button type="button" role="tab" aria-selected="false">Polish</button>
+            </div>
+          </header>
+
+          <div class="step on">
+            <div class="art" aria-hidden="true"><svg viewBox="0 0 400 400">
+              <path class="ln" pathLength="1" d="M112 54 H252 L300 102 V346 H112 Z"/>
+              <path class="ln" pathLength="1" style="--d:.25s" d="M252 54 V102 H300"/>
+              <path class="ln gold" pathLength="1" style="--d:.4s; stroke-width:2.2" d="M140 128 H236"/>
+              <path class="ln soft" pathLength="1" style="--d:.5s" d="M140 166 H270"/>
+              <path class="ln soft" pathLength="1" style="--d:.56s" d="M140 188 H256"/>
+              <path class="ln soft" pathLength="1" style="--d:.62s" d="M140 210 H272"/>
+              <path class="ln soft" pathLength="1" style="--d:.68s" d="M140 232 H214"/>
+              <path class="ln soft" pathLength="1" style="--d:.74s" d="M140 280 H262"/>
+              <path class="ln soft" pathLength="1" style="--d:.8s" d="M140 302 H238"/>
+              <path class="ln gold" pathLength="1" style="--d:.95s" d="M132 284 C150 262 268 258 282 276 C296 296 178 318 134 300 C120 294 124 284 140 278"/>
+              <circle class="fade" style="--d:1.2s" cx="292" cy="248" r="4" fill="#ffbe3b"/>
+            </svg></div>
+            <div class="copy"><h4>One question on a page.</h4><p>Maison Verre had been blowing glass since 1891. I wrote one question at the top of the brief. How do you feel the heat of the furnace before you see a price?</p></div>
+          </div>
+
+          <div class="step">
+            <div class="art" aria-hidden="true"><svg viewBox="0 0 400 400">
+              <path class="ln soft" pathLength="1" style="--d:0s" d="M40 112 H360" id="capLine"/>
+              <path class="ln soft" pathLength="1" style="--d:.1s" d="M40 178 H360" id="xLine"/>
+              <path class="ln gold" pathLength="1" style="--d:.2s" d="M40 290 H360"/>
+              <text class="ln txt" x="200" y="290" text-anchor="middle" style="font: 500 236px Syne, Arial, sans-serif; letter-spacing: -2px; --d:.3s">Aa</text>
+              <text class="mono-s fade" x="40" y="104" style="--d:.6s" id="capLabel">Cap height</text>
+              <text class="mono-s fade" x="40" y="170" style="--d:.7s" id="xLabel">x height</text>
+              <text class="mono-s fade" x="40" y="312" style="--d:.8s; fill:#ffbe3b">Baseline</text>
+              <path class="ln gold" pathLength="1" style="--d:1.1s; stroke-width:2" d="M366 132 c7 9 7 20 -3 30"/>
+              <text class="mono-s fade" x="360" y="340" text-anchor="end" style="--d:1.2s">a breath, a line break</text>
+            </svg></div>
+            <div class="copy"><h4>Read it out loud.</h4><p>I set the first line in French and read it aloud. Where I took a breath, I broke the line. “Jamais” got a line of its own.</p></div>
+          </div>
+
+          <div class="step">
+            <div class="art" aria-hidden="true"><svg viewBox="0 0 400 400">
+              <path class="fade" style="--d:.9s" d="M244 330 C292 334 336 338 386 334 L390 356 C334 364 282 356 232 336 Z" fill="rgba(226,102,28,.28)"/>
+              <path class="ln" pathLength="1" d="M150 96 C175 104 215 98 262 70 C250 98 246 118 256 150 C280 200 282 280 246 328 L158 328 C120 282 122 205 146 158 C156 136 158 112 150 96 Z"/>
+              <path class="ln" pathLength="1" style="--d:.3s" d="M205 153 C228 153 236 180 236 205 C236 232 226 257 205 257 C184 257 174 232 174 205 C174 180 182 153 205 153 Z"/>
+              <path class="ln soft" pathLength="1" style="--d:.45s" d="M157 101 C190 111 226 104 257 76"/>
+              <path class="ln soft" pathLength="1" style="--d:.5s" d="M30 330 H372"/>
+              <path class="ln gold" pathLength="1" style="--d:.8s" d="M246 331 C292 336 336 340 386 336"/>
+              <path class="ln gold" pathLength="1" style="--d:.9s" d="M236 337 C284 354 330 360 388 356"/>
+              <path class="ln soft" pathLength="1" style="--d:.6s" d="M244 168 C256 200 258 246 240 290"/>
+            </svg></div>
+            <div class="copy"><h4>Start with the shadow.</h4><p>I turned an amber vase in the light until a ribbon of orange fell across the table. You could read the thickness of the glass in that shadow.</p></div>
+          </div>
+
+          <div class="step">
+            <div class="art" aria-hidden="true"><svg viewBox="0 0 400 400">
+              <path class="fade loop-a" style="--d:.1s" fill="none" stroke="rgba(235,231,222,.85)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 9" id="loopA"/>
+              <path class="fade loop-b" style="--d:.3s" fill="none" stroke="#ffbe3b" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0 23" id="loopB"/>
+              <path class="ln soft" pathLength="1" style="--d:.5s" d="M70 336 H330"/>
+              <circle class="fade" style="--d:.7s" cx="100" cy="336" r="4" fill="#ffbe3b"/>
+              <circle class="fade" style="--d:.85s" cx="200" cy="336" r="4" fill="#ffbe3b"/>
+              <circle class="fade" style="--d:1s" cx="300" cy="336" r="4" fill="#ffbe3b"/>
+              <text class="mono-s fade" style="--d:.8s" x="100" y="362" text-anchor="middle">gather</text>
+              <text class="mono-s fade" style="--d:.95s" x="200" y="362" text-anchor="middle">blow</text>
+              <text class="mono-s fade" style="--d:1.1s" x="300" y="362" text-anchor="middle">pause</text>
+            </svg></div>
+            <div class="copy"><h4>Follow the breath.</h4><p>A glassblower gathers air, blows and pauses. I gave those three beats to a single line of light that swells as you scroll.</p></div>
+          </div>
+
+          <div class="step">
+            <div class="art" aria-hidden="true"><svg viewBox="0 0 400 400">
+              <path class="ln" pathLength="1" d="M150 112 H250 L306 154 L200 318 L94 154 Z"/>
+              <path class="ln soft" pathLength="1" style="--d:.25s" d="M94 154 H306"/>
+              <path class="ln soft" pathLength="1" style="--d:.35s" d="M150 112 L128 154 M150 112 L174 154 M200 112 L174 154 M200 112 L226 154 M250 112 L226 154 M250 112 L272 154"/>
+              <path class="ln soft" pathLength="1" style="--d:.5s" d="M128 154 L200 318 M174 154 L200 318 M226 154 L200 318 M272 154 L200 318"/>
+              <g id="glint" class="fade" style="--d:1s" transform="translate(252 110)">
+                <path d="M0 -20 L3.2 -3.2 L20 0 L3.2 3.2 L0 20 L-3.2 3.2 L-20 0 L-3.2 -3.2 Z" fill="#ffbe3b"/>
+                <circle r="9" fill="rgba(255,190,59,.25)"/>
+              </g>
+            </svg></div>
+            <div class="copy"><h4>Look for the last glint.</h4><p>On a phone the glint on the rim fought with the price. I softened it, let the vase settle sooner and tested the shop with motion off.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="next wrap">
+        <p class="mono">Experience</p>
+        <h2>Twelve years<br>in three cities<span class="dot">.</span></h2>
+        <p class="sub">2010 to 2014, fine arts and painting in Florence.</p>
+        <div class="roofs" aria-hidden="true">
+          <img class="torino" src="../media/torino.webp" alt="">
+          <img class="boat" src="../media/tejo.webp" alt="">
+          <img class="paris" src="../media/paris.webp" alt="">
+        </div>
+      </section>
+    </div>
+    <div class="rail" id="rail" aria-hidden="true"><i class="before"></i><i class="hold"></i><i class="after"></i><b></b></div>
+    <span class="tag tr">Heading <b class="state" id="state">not pinned yet</b></span>
+    <span class="hint" id="hint">Scroll inside<span class="arr">↓</span></span>
+  </div>
+  <div class="bar">
+    <button class="chip" id="stacked" type="button" aria-pressed="false">Reduced motion layout</button>
+    <button class="chip" id="toTop" type="button">Back to the top</button>
+    <span class="sep"></span>
+    <span class="read">Step <b id="readStep">01</b> / 05</span>
+  </div>
+</main>
+<script src="demo.js"></script>
+<script>
+(() => {
+  if (top === self) document.documentElement.classList.add('solo');
+  const STEPS = 5;
+  const stage = document.getElementById('stage'), sc = document.getElementById('scroller'), track = document.getElementById('track');
+  const steps = [...document.querySelectorAll('.step')], tabs = [...document.querySelectorAll('#tabs button')];
+  const countEl = document.getElementById('count'), readEl = document.getElementById('readStep'), stateEl = document.getElementById('state');
+  const rail = document.getElementById('rail'), hint = document.getElementById('hint');
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  Demo.hint(hint, stage);
+  let VH = 0, STEP = 0, trackTop = 0, stacked = false, current = -1;
+
+  // the figure eight of grains, as one path
+  {
+    let d = '';
+    for (let i = 0; i <= 160; i++) {
+      const t = i / 160 * Math.PI * 2, s = Math.sin(t), c = Math.cos(t), k = 1 + s * s;
+      const x = 200 + 150 * c / k, y = 186 + 150 * s * c / k;
+      d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    document.getElementById('loopA').setAttribute('d', d + 'Z'); document.getElementById('loopB').setAttribute('d', d + 'Z');
+  }
+
+  // the type guides sit on Syne's real cap height and x height, measured once the font is in
+  document.fonts.load('500 236px Syne').then(() => {
+    const m = document.createElement('canvas').getContext('2d'); m.font = '500 236px Syne, Arial, sans-serif';
+    const cap = 290 - m.measureText('H').actualBoundingBoxAscent, xh = 290 - m.measureText('x').actualBoundingBoxAscent;
+    document.getElementById('capLine').setAttribute('d', `M40 ${cap.toFixed(1)} H360`); document.getElementById('capLabel').setAttribute('y', (cap - 8).toFixed(1));
+    document.getElementById('xLine').setAttribute('d', `M40 ${xh.toFixed(1)} H360`); document.getElementById('xLabel').setAttribute('y', (xh - 8).toFixed(1));
+  }, () => {});
+
+  // sizes: one screen of the scroller is the height of the pinned block, each step adds 0.62 of a screen
+  function measure() {
+    VH = sc.clientHeight; STEP = Math.round(VH * .62);
+    stage.style.setProperty('--vh', VH + 'px'); stage.style.setProperty('--step', STEP + 'px');
+    trackTop = track.offsetTop;
+    // the rail: grey before the pin, gold for the five steps, grey after
+    const total = Math.max(1, sc.scrollHeight - VH), a = clamp(trackTop / total, 0, 1), b = clamp((trackTop + STEP * STEPS) / total, 0, 1);
+    const [before, hold, after] = rail.querySelectorAll('i');
+    before.style.top = '0'; before.style.height = a * 100 + '%';
+    hold.style.top = a * 100 + '%'; hold.style.height = (b - a) * 100 + '%';
+    after.style.top = b * 100 + '%'; after.style.height = (1 - b) * 100 + '%';
+    rail.querySelectorAll('s').forEach(s => s.remove());
+    for (let k = 1; k < STEPS; k++) { const s = document.createElement('s'); s.style.top = clamp((trackTop + STEP * k) / total, 0, 1) * 100 + '%'; rail.appendChild(s); }
+    update();
+  }
+
+  function stepFromScroll() {
+    const y = sc.scrollTop;
+    if (!stacked) return clamp(Math.floor((y - trackTop) / STEP), 0, STEPS - 1);
+    // stacked: the step whose top has passed 40 percent of the frame
+    let k = 0; steps.forEach((s, i) => { if (s.getBoundingClientRect().top - sc.getBoundingClientRect().top < VH * .3) k = i; }); return k;
+  }
+
+  function setStep(k) {
+    if (k === current) return;
+    current = k;
+    steps.forEach((s, i) => s.classList.toggle('on', stacked || i === k));
+    tabs.forEach((t, i) => t.setAttribute('aria-selected', i === k));
+    const label = '0' + (k + 1);
+    countEl.textContent = label + ' / 05'; readEl.textContent = label;
+  }
+
+  function update() {
+    const y = sc.scrollTop, total = Math.max(1, sc.scrollHeight - VH);
+    setStep(stepFromScroll());
+    let st = 'not pinned yet';
+    if (!stacked) { if (y >= trackTop - 1 && y <= trackTop + STEP * STEPS) st = 'pinned'; else if (y > trackTop + STEP * STEPS) st = 'let go'; }
+    else st = 'stacked, no pin';
+    if (stateEl.textContent !== st) { stateEl.textContent = st; stateEl.classList.toggle('pinned', st === 'pinned'); }
+    rail.querySelector('b').style.top = clamp(y / total, 0, 1) * 100 + '%';
+    if (y > 8) hint.classList.add('gone');
+  }
+
+  sc.addEventListener('scroll', update, { passive: true });
+  // the scroll position for a step: a third of the way into its stretch of the track
+  const scrollToStep = k => {
+    const top = stacked ? steps[k].offsetTop + track.offsetTop - 12 : trackTop + STEP * k + STEP * .34;
+    sc.scrollTo({ top, behavior: Demo.reduced ? 'auto' : 'smooth' });
+  };
+  tabs.forEach((t, i) => t.addEventListener('click', () => scrollToStep(i)));
+  sc.addEventListener('keydown', e => {
+    if (e.target.closest('#tabs') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      const k = clamp(current + (e.key === 'ArrowRight' ? 1 : -1), 0, STEPS - 1); tabs[k].focus(); scrollToStep(k); e.preventDefault();
+    }
+  });
+
+  const stackBtn = document.getElementById('stacked');
+  const setStacked = on => {
+    const k = current;
+    stacked = on; sc.classList.toggle('stacked', on); stage.classList.toggle('is-stacked', on); stackBtn.setAttribute('aria-pressed', on);
+    current = -1; measure();
+    scrollToStepInstant(Math.max(0, k));
+  };
+  const scrollToStepInstant = k => { sc.scrollTop = stacked ? steps[k].offsetTop + track.offsetTop - 12 : trackTop + STEP * k + STEP * .34; update(); };
+  stackBtn.addEventListener('click', () => setStacked(!stacked));
+  document.getElementById('toTop').addEventListener('click', () => sc.scrollTo({ top: 0, behavior: Demo.reduced ? 'auto' : 'smooth' }));
+
+
+  // the grains on the figure eight flow, and the glint on the gem catches the light now and then
+  const loopA = document.getElementById('loopA'), loopB = document.getElementById('loopB'), glint = document.getElementById('glint');
+  Demo.loop((dt, t) => {
+    if (Demo.reduced) return;
+    if (current === 3 || stacked) { loopA.setAttribute('stroke-dashoffset', (-t * 26).toFixed(1)); loopB.setAttribute('stroke-dashoffset', (-t * 70).toFixed(1)); }
+    if (current === 4 || stacked) {
+      const ph = (t % 2.6) / 2.6, k = Math.exp(-Math.pow((ph - .2) / .07, 2));
+      glint.setAttribute('transform', `translate(252 110) scale(${(.35 + .85 * k).toFixed(3)}) rotate(${(ph * 40).toFixed(1)})`);
+    }
+  });
+
+  new ResizeObserver(measure).observe(stage);
+  measure();
+  if (Demo.reduced) setStacked(true);
+  // a handle for testing from the console: __pin.to(2), __pin.y(500)
+  window.__pin = { to: scrollToStepInstant, y: v => { sc.scrollTop = v; update(); }, stacked: setStacked, info: () => ({ VH, STEP, trackTop }) };
+})();
+</script>
+</body>
+</html>
