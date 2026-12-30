@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page weight. Where the bytes go on Elio's page</title>
+<!--
+  What this shows
+  How much Elio's page had to download on its first load, split by kind: images, code (HTML, CSS and JavaScript,
+  Three.js included) and fonts. Each square is 50 KB. A smaller square is the leftover part of the last 50 KB.
+
+  Where the numbers come from
+  One measurement of the final page on one Mac, in Chrome 159, from personal-elio/teach/cheat-sheet-02/weight.json
+  (resources/cheat-sheet/tools/weight.mjs, the same rules as teach/script-01/measure.mjs).
+  The sizes are encoded bytes as they came over the wire, headers included. 1 MB here is 1,000,000 bytes.
+  Desktop is a 1440 x 900 window. Phone is the same Mac emulating a 390 x 844 phone, where the page picks
+  smaller files for the five project images. The squares it no longer needs show as outlines.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  .stage { touch-action: pan-y; background: radial-gradient(120% 100% at 20% 0%, #1f2226 0%, #16181b 55%, #111315 100%);
+    display: grid; grid-template-columns: minmax(250px, 34%) 1fr; }
+  .panel { position: relative; z-index: 2; padding: 46px 0 30px 34px; display: flex; flex-direction: column; min-width: 0; }
+  .label { font: 400 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+  .total { margin-top: 18px; font-size: clamp(54px, 8.4vw, 104px); color: var(--ink); display: flex; align-items: baseline; gap: .12em; font-variant-numeric: tabular-nums; }
+  .total small { font: 400 .24em/1 var(--mono); letter-spacing: .1em; color: var(--soft); }
+  .detail { margin-top: 14px; color: var(--soft); font-size: 15px; line-height: 1.4; max-width: 34ch; min-height: 2.8em; }
+  .detail b { color: var(--ink); font-weight: 500; }
+  .legend { list-style: none; margin-top: auto; display: grid; gap: 2px; }
+  .legend button { appearance: none; border: 0; background: none; cursor: pointer; width: 100%; display: grid; grid-template-columns: 12px 1fr auto; align-items: center;
+    gap: 12px; padding: 10px 10px 10px 0; text-align: left; border-top: 1px solid var(--rule); color: var(--ink); transition: opacity .3s; }
+  .legend li:last-child button { border-bottom: 1px solid var(--rule); }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
+  .legend span { font-size: 15px; }
+  .legend em { font: 400 12px/1 var(--mono); letter-spacing: .06em; font-style: normal; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .legend em b { color: var(--ink); font-weight: 400; margin-right: 10px; }
+  .stage.focus .legend button:not(.on) { opacity: .4; }
+  .legend button:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+  .gridbox { position: relative; min-width: 0; min-height: 0; margin: 46px 34px 30px 20px; }
+  .gridbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tip { position: absolute; z-index: 6; pointer-events: none; transform: translate(-50%, calc(-100% - 10px)); white-space: nowrap;
+    background: rgba(17, 19, 21, .92); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; font: 400 12px/1.2 var(--mono);
+    letter-spacing: .06em; text-transform: uppercase; color: var(--ink); opacity: 0; transition: opacity .2s; }
+  .tip.on { opacity: 1; }
+  .tip b { color: var(--gold); font-weight: 400; }
+  /* largest files, laid over the squares */
+  .files { position: absolute; inset: 0; z-index: 7; background: rgba(17, 19, 21, .94); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    padding: 46px 34px 30px; display: flex; flex-direction: column; opacity: 0; pointer-events: none; transition: opacity .35s var(--ease); }
+  .files.on { opacity: 1; pointer-events: auto; }
+  .files h3 { font: 400 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); font-weight: 400; margin-bottom: 14px; }
+  .files ol { list-style: none; display: grid; gap: 0; flex: 1; align-content: start; }
+  .files li { display: grid; grid-template-columns: 2.2em 1fr auto; align-items: center; column-gap: 10px; row-gap: 9px; padding: 15px 0; border-top: 1px solid var(--rule); }
+  .files li:last-child { border-bottom: 1px solid var(--rule); }
+  .files .n { font: 400 12px/1 var(--mono); color: var(--mute); }
+  .files .name { font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files .name small { font: 400 10px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--breeze); margin-left: 8px; }
+  .files .mb { font: 400 13px/1 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .files .track { grid-column: 2 / 4; height: 3px; background: rgba(235, 231, 222, .07); border-radius: 2px; overflow: hidden; }
+  .files .track { position: relative; }
+  .files .track b { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--w) * 100%); border-radius: 2px; background: repeating-linear-gradient(90deg, rgba(226, 102, 28, .45) 0 4px, transparent 4px 7px); }
+  .files .mb s { color: var(--mute); margin-right: 10px; text-decoration-color: rgba(142, 138, 129, .7); }
+  .files .track i { position: relative; display: block; height: 100%; background: var(--po20); border-radius: 2px; transform-origin: left; transform: scaleX(var(--w)); transition: transform .7s var(--ease); }
+  .files .foot { margin-top: 12px; color: var(--mute); font-size: 13px; }
+  .bar .read { white-space: nowrap; }
+  @media (max-width: 560px) {
+    .stage { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+    .panel { display: contents; }
+    .head { padding: 18px 18px 0; }
+    .total { margin-top: 10px; font-size: 52px; }
+    .detail { font-size: 14px; margin-top: 6px; min-height: 2.8em; max-width: none; }
+    .gridbox { margin: 8px 18px 10px; grid-row: 2; }
+    .legend { grid-row: 3; margin: 0 18px 14px; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .legend button, .legend li:last-child button { grid-template-columns: 10px 1fr; gap: 4px 8px; padding: 9px 0 0; border-bottom: 0; }
+    .legend i { width: 10px; height: 10px; }
+    .legend span { font-size: 13px; }
+    .legend em { grid-column: 1 / 3; font-size: 11px; }
+    .legend em b { display: block; margin: 0 0 4px; font-size: 13px; }
+    .files { padding: 18px; }
+    .files li { padding: 9px 0; }
+    .files .name { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="stage" id="stage">
+    <div class="panel">
+      <div class="head">
+        <div class="label" id="where">Desktop &nbsp;·&nbsp; 1440 × 900</div>
+        <div class="total display"><span id="total">0.00</span><small>MB</small></div>
+        <p class="detail" id="detail"></p>
+      </div>
+      <ul class="legend" id="legend">
+        <li><button data-kind="img" style="--c: var(--po20)"><i></i><span>Images</span><em><b data-mb="img"></b><span data-pc="img"></span></em></button></li>
+        <li><button data-kind="code" style="--c: var(--gold)"><i></i><span>Code</span><em><b data-mb="code"></b><span data-pc="code"></span></em></button></li>
+        <li><button data-kind="font" style="--c: var(--breeze)"><i></i><span>Fonts</span><em><b data-mb="font"></b><span data-pc="font"></span></em></button></li>
+      </ul>
+    </div>
+    <div class="gridbox" id="gridbox"><canvas id="grid" aria-hidden="true"></canvas></div>
+    <div class="tip" id="tip"></div>
+    <div class="files" id="files" aria-hidden="true">
+      <h3 id="filesTitle">Largest files</h3>
+      <ol id="fileList"></ol>
+      <p class="foot" id="filesFoot"></p>
+    </div>
+    <span class="tag tr" id="unit">1 square = 50 KB</span>
+  </div>
+  <div class="bar">
+    <div role="group" aria-label="Device" style="display:flex;gap:6px">
+      <button class="chip" id="deskBtn" aria-pressed="true">Desktop</button>
+      <button class="chip" id="phoneBtn" aria-pressed="false">Phone</button>
+    </div>
+    <button class="chip" id="filesBtn" aria-pressed="false">Largest files</button>
+    <span class="sep"></span>
+    <span class="read" id="source">One load on one Mac, in Chrome</span>
+  </div>
+</main>
+
+<script src="demo.js"></script>
+<script>
+(() => {
+  // ---------- the measurement (teach/cheat-sheet-02/weight.json, the final page, Chrome 159, encoded bytes with headers) ----------
+  const DATA = {
+    desk: { where: 'Desktop &nbsp;·&nbsp; 1440 × 900', img: 9779171, code: 814277, font: 233355, total: 10826803,
+      files: [['elio.png', 1975210], ['orbital.png', 1946704], ['elio-at-work.png', 1530082], ['eclipse.png', 1471729], ['halden.png', 990264], ['atlas.png', 972404]] },
+    phone: { where: 'Phone &nbsp;·&nbsp; 390 × 844', img: 5569822, code: 813875, font: 233405, total: 6617102,
+      files: [['elio.png', 1975210], ['elio-at-work.png', 1530082], ['orbital-s.png', 536063, 1946704], ['eclipse-s.png', 486699, 1471729], ['atlas-s.png', 329947, 972404], ['halden-s.png', 327746, 990264]] }
+  };
+  // code = HTML 185,581 + CSS 76,976 + JavaScript 551,720 bytes (Three.js is 136,036 of that)
+  const SQUARE = 50000;
+  const KINDS = { code: '#ffbe3b', font: '#a9ceff', img: '#e2661c' };
+  const NAMES = { code: 'Code', font: 'Fonts', img: 'Images' };
+  const ORDER = ['code', 'font', 'img'];
+  const mb = b => (b / 1e6).toFixed(2);
+  const group = n => n.toLocaleString('en-US');
+
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), box = $('gridbox'), canvas = $('grid'), ctx = canvas.getContext('2d'), tip = $('tip');
+
+  // ---------- the cells ----------
+  // One list long enough for the desktop load. Each cell knows its kind and how full it is (1, a leftover part, or 0).
+  function cellsFor(d) {
+    const out = [];
+    for (const k of ORDER) {
+      const n = d[k] / SQUARE, whole = Math.floor(n), rest = n - whole;
+      for (let i = 0; i < whole; i++) out.push({ kind: k, fill: 1 });
+      if (rest > 0.001) out.push({ kind: k, fill: rest });
+    }
+    return out;
+  }
+  const deskCells = cellsFor(DATA.desk), phoneCells = cellsFor(DATA.phone);
+  const COUNT = deskCells.length;
+  const cells = deskCells.map(c => ({ kind: c.kind, fill: 0, to: 0, ghost: 0, ghostTo: 0, wait: 0 }));
+
+  let mode = 'desk', focus = null, hover = -1, started = false;
+
+  function target(m, intro) {
+    const list = m === 'desk' ? deskCells : phoneCells;
+    cells.forEach((c, i) => {
+      const t = list[i];
+      const was = c.to;
+      c.to = t ? t.fill : 0;
+      c.ghostTo = t ? 0 : 1;
+      if (t) c.kind = t.kind;
+      // stagger: in order on the way in, from the end when squares are dropped
+      c.wait = intro ? i * 0.006 : (c.to < was ? (COUNT - i) * 0.004 : (i - list.length * 0.5) * 0.004);
+      if (c.wait < 0) c.wait = 0;
+    });
+  }
+
+  // ---------- layout ----------
+  let G = { cols: 1, rows: 1, pitch: 10, x: 0, y: 0, w: 0, h: 0 };
+  function layout() {
+    const { w, h, dpr } = Demo.fit(canvas);
+    let best = null;
+    for (let cols = 6; cols <= 40; cols++) {
+      const rows = Math.ceil(COUNT / cols), pitch = Math.min(w / cols, h / rows);
+      if (!best || pitch > best.pitch) best = { cols, rows, pitch };
+    }
+    const gw = best.cols * best.pitch, gh = best.rows * best.pitch;
+    G = { ...best, x: (w - gw) / 2, y: (h - gh) / 2, w, h, dpr };
+    draw();
+  }
+  new ResizeObserver(layout).observe(box);
+
+  // ---------- drawing ----------
+  function rr(x, y, s, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, s, s, r) : ctx.rect(x, y, s, s); }
+  function draw() {
+    const { dpr } = G;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, G.w, G.h);
+    const s = G.pitch * 0.72, r = Math.min(2.5, s * 0.16);
+    cells.forEach((c, i) => {
+      const col = i % G.cols, row = Math.floor(i / G.cols);
+      const cx = G.x + col * G.pitch + G.pitch / 2, cy = G.y + row * G.pitch + G.pitch / 2;
+      const dim = focus && focus !== c.kind ? 0.22 : 1;
+      if (c.ghost > 0.01) {
+        const gs = s * (0.6 + 0.4 * c.ghost);
+        ctx.strokeStyle = `rgba(226, 102, 28, ${0.42 * c.ghost * (focus && focus !== 'saved' ? 0.4 : 1)})`;
+        ctx.lineWidth = 1;
+        rr(cx - gs / 2 + 0.5, cy - gs / 2 + 0.5, gs - 1, r); ctx.stroke();
+      }
+      if (c.fill > 0.004) {
+        const q = s * Math.sqrt(c.fill);    // area matches the share of 50 KB
+        ctx.globalAlpha = dim * (i === hover ? 1 : 0.94);
+        ctx.fillStyle = KINDS[c.kind];
+        rr(cx - q / 2, cy - q / 2, q, Math.min(r, q * 0.2)); ctx.fill();
+        if (i === hover) { ctx.globalAlpha = 1; ctx.strokeStyle = '#ebe7de'; ctx.lineWidth = 1.5; rr(cx - q / 2 - 2.5, cy - q / 2 - 2.5, q + 5, r + 2); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      }
+    });
+  }
+
+  // ---------- text ----------
+  let shown = 0, shownTo = 0;
+  function words() {
+    const d = DATA[mode];
+    $('where').innerHTML = d.where;
+    $('source').textContent = mode === 'desk' ? 'One load on one Mac, in Chrome' : 'A phone screen emulated on the same Mac';
+    for (const k of ORDER) {
+      document.querySelector(`[data-mb="${k}"]`).textContent = mb(d[k]) + ' MB';
+      document.querySelector(`[data-pc="${k}"]`).textContent = Math.round(d[k] / d.total * 100) + '%';
+    }
+    detail();
+    files();
+  }
+  function detail(kind) {
+    const d = DATA[mode], el = $('detail');
+    if (kind === 'saved') { el.innerHTML = `The phone skips <b>${mb(DATA.desk.total - DATA.phone.total)}&nbsp;MB</b> by loading smaller project images.`; return; }
+    if (kind) {
+      const extra = kind === 'code' ? ' HTML, CSS and JavaScript, Three.js included.' : kind === 'img' ? ' Ten images.' : '';
+      el.innerHTML = `<b>${NAMES[kind]}: ${group(d[kind])} bytes</b>, ${Math.round(d[kind] / d.total * 100)}% of the load.${extra}`;
+      return;
+    }
+    el.innerHTML = mode === 'desk'
+      ? 'Code is under 1 MB, Three.js included. <b>The ten images take up most of the load.</b>'
+      : `Smaller files for the five projects. <b>${mb(DATA.desk.total - DATA.phone.total)}&nbsp;MB less</b> than on desktop.`;
+  }
+  function files() {
+    const d = DATA[mode], top = d.files[0][1];
+    $('filesTitle').textContent = 'Largest files, ' + (mode === 'desk' ? 'desktop' : 'phone');
+    $('fileList').innerHTML = d.files.map((f, i) => `<li><span class="n">0${i + 1}</span>
+      <span class="name">${f[0]}${f[2] ? '<small>phone size</small>' : ''}</span>
+      <span class="mb">${f[2] ? `<s>${mb(f[2])}</s>` : ''}${mb(f[1])} MB</span>
+      <span class="track">${f[2] ? `<b style="--w:${(f[2] / top).toFixed(3)}"></b>` : ''}<i style="--w:${(f[1] / top).toFixed(3)}"></i></span></li>`).join('');
+    $('filesFoot').textContent = mode === 'desk'
+      ? 'All six are images. The biggest piece of code, index.html, is 0.18 MB.'
+      : 'The two photos of Elio stay the same. The five project images drop to roughly a third, the dashes show their desktop size.';
+  }
+
+  // ---------- focus and hover ----------
+  const legendBtns = [...document.querySelectorAll('[data-kind]')];
+  function setFocus(kind) {
+    focus = kind;
+    stage.classList.toggle('focus', !!kind && kind !== 'saved');
+    legendBtns.forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+    detail(kind);
+    draw();
+  }
+  legendBtns.forEach(b => {
+    b.addEventListener('mouseenter', () => setFocus(b.dataset.kind));
+    b.addEventListener('mouseleave', () => setFocus(null));
+    b.addEventListener('focus', () => setFocus(b.dataset.kind));
+    b.addEventListener('blur', () => setFocus(null));
+    b.addEventListener('click', () => setFocus(focus === b.dataset.kind && matchMedia('(hover: none)').matches ? null : b.dataset.kind));
+  });
+
+  function cellAt(x, y) {
+    const r = box.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    const lx = x - (r.left - s.left) - G.x, ly = y - (r.top - s.top) - G.y;
+    const col = Math.floor(lx / G.pitch), row = Math.floor(ly / G.pitch);
+    if (lx < 0 || ly < 0 || col >= G.cols || row >= G.rows) return -1;
+    const i = row * G.cols + col;
+    return i < COUNT ? i : -1;
+  }
+  Demo.pointer(stage, (p, e) => {
+    if ($('files').classList.contains('on')) return;
+    const i = p.inside ? cellAt(p.x, p.y) : -1;
+    const c = cells[i];
+    const kind = !c ? null : c.fill > 0.004 ? c.kind : c.ghost > 0.5 ? 'saved' : null;
+    if (e && e.pointerType === 'touch' && e.type === 'pointerdown' && !kind) { hover = -1; tip.classList.remove('on'); setFocus(null); return; }
+    if (e && e.pointerType !== 'touch' && e.type === 'pointerleave') { hover = -1; tip.classList.remove('on'); setFocus(null); return; }
+    if (e && e.pointerType === 'touch' && e.type !== 'pointerdown') return;
+    if (!kind) { if (hover !== -1) { hover = -1; tip.classList.remove('on'); setFocus(null); } return; }
+    hover = i;
+    const r = box.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    const col = i % G.cols, row = Math.floor(i / G.cols);
+    let tx = r.left - s.left + G.x + (col + 0.5) * G.pitch, ty = r.top - s.top + G.y + row * G.pitch;
+    tip.innerHTML = kind === 'saved' ? `Saved on phone <b>${mb(DATA.desk.total - DATA.phone.total)} MB</b>` : `${NAMES[kind]} <b>${mb(DATA[mode][kind])} MB</b>`;
+    const half = tip.offsetWidth / 2 + 6;
+    tx = Math.min(Math.max(tx, half), s.width - half);
+    tip.style.left = tx + 'px'; tip.style.top = Math.max(ty, tip.offsetHeight + 12) + 'px';
+    tip.classList.add('on');
+    if (focus !== kind) setFocus(kind); else draw();
+  });
+
+  // ---------- controls ----------
+  function setMode(m) {
+    if (m === mode) return;
+    mode = m;
+    $('deskBtn').setAttribute('aria-pressed', String(m === 'desk'));
+    $('phoneBtn').setAttribute('aria-pressed', String(m === 'phone'));
+    hover = -1; tip.classList.remove('on'); setFocus(null);
+    target(m, false);
+    shownTo = DATA[m].total;
+    words();
+    if (Demo.reduced) settle();
+  }
+  $('deskBtn').addEventListener('click', () => setMode('desk'));
+  $('phoneBtn').addEventListener('click', () => setMode('phone'));
+  $('filesBtn').addEventListener('click', () => {
+    const on = !$('files').classList.contains('on');
+    $('files').classList.toggle('on', on);
+    $('files').setAttribute('aria-hidden', String(!on));
+    $('filesBtn').setAttribute('aria-pressed', String(on));
+    hover = -1; tip.classList.remove('on'); setFocus(null);
+  });
+  $('files').addEventListener('click', () => $('filesBtn').click());
+
+  // ---------- motion ----------
+  function settle() {
+    cells.forEach(c => { c.fill = c.to; c.ghost = c.ghostTo; c.wait = 0; });
+    shown = shownTo; $('total').textContent = mb(shown);
+    draw();
+  }
+  Demo.loop(dt => {
+    if (!started) {     // the squares fill in the first time the demo comes into view
+      started = true; target(mode, true); shownTo = DATA[mode].total;
+      if (Demo.reduced) { settle(); return; }
+    }
+    let moving = false;
+    for (const c of cells) {
+      if (c.wait > 0) { c.wait -= dt; moving = true; continue; }
+      const k = 1 - Math.exp(-dt * 14);
+      if (Math.abs(c.to - c.fill) > 0.002) { c.fill += (c.to - c.fill) * k; moving = true; } else c.fill = c.to;
+      if (Math.abs(c.ghostTo - c.ghost) > 0.002) { c.ghost += (c.ghostTo - c.ghost) * k; moving = true; } else c.ghost = c.ghostTo;
+    }
+    if (Math.abs(shownTo - shown) > 500) { shown += (shownTo - shown) * (1 - Math.exp(-dt * 5)); moving = true; } else shown = shownTo;
+    $('total').textContent = mb(shown);
+    if (moving) draw();
+  });
+
+  words();
+  layout();
+  window.weightReady = true;
+})();
+</script>
+</body>
+</html>

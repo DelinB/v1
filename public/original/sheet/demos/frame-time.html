@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame time. The gap between two frames</title>
+<!--
+  What this shows
+  Frame time is the time between two frames. At 60 frames a second each frame has 16.7 ms. A long gap can look
+  like a stutter, and from about 50 ms you start to feel it.
+
+  How it works
+  The gold dot's position comes from the real clock, not from a frame count. So when a frame is late the dot does
+  not slow down, it jumps, and its trail of grains shows a gap. Every frame's timestamp from requestAnimationFrame
+  goes into the graph below: one thin bar per frame, as tall as the gap before it (the height grows with the square
+  root of the time, so short and long gaps both fit).
+  "Add a heavy task" blocks the main thread for about 120 ms every 1.2 s, inside the animation loop, the same way a
+  big script or a large image decode can hold up a real page. It only runs while the demo is on screen and playing.
+  The reference card holds the real numbers from Elio's page: one 12 second scroll sweep each way at 1440 x 900 on
+  one Mac (personal-elio/teach/script-01/performance.json).
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  .stage { touch-action: pan-y; background: radial-gradient(90% 70% at 50% 30%, #1d2024 0%, #15171a 60%, #111315 100%); }
+  .ref { position: absolute; top: 14px; left: 14px; z-index: 5; padding: 14px 16px 13px; border-radius: 8px; max-width: 400px;
+    background: rgba(17, 19, 21, .7); border: 1px solid var(--rule); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .ref h3 { font: 400 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); font-weight: 400; }
+  .ref h3 b { color: var(--gold); font-weight: 400; }
+  .tbl { margin-top: 12px; display: grid; grid-template-columns: auto auto auto auto; gap: 9px 18px; align-items: baseline; }
+  .tbl [role="columnheader"] { font: 400 10px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+  .tbl .row { font-size: 13px; color: var(--soft); white-space: nowrap; }
+  .tbl b { font: 400 13px/1 var(--mono); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tbl b.hot { color: var(--po20); }
+  .ref p { margin-top: 10px; font-size: 12px; color: var(--mute); }
+  .tag.tr b { color: var(--gold); }
+  .bar .read b { display: inline-block; min-width: 2.6ch; text-align: right; }
+  .bar .reads { display: flex; gap: 8px 18px; flex-wrap: wrap; }
+  #heavyBtn[aria-pressed="true"] { background: var(--po20); border-color: var(--po20); color: var(--ink); }
+  @media (max-width: 560px) {
+    .ref { top: 10px; left: 10px; right: 10px; max-width: none; padding: 10px 12px; }
+    .tbl { margin-top: 9px; gap: 7px 12px; grid-template-columns: auto 1fr auto auto; }
+    .tbl .row { font-size: 12px; }
+    .tbl b { font-size: 12px; }
+    .bar .read { font-size: 11px; letter-spacing: .02em; }
+    .ref p { display: none; }
+    .tag.tr { display: none; }
+    .bar .reads { flex-basis: 100%; justify-content: space-between; order: 2; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="stage" id="stage">
+    <canvas id="c" aria-label="A gold dot circling an eclipse, with a live graph of the time between frames"></canvas>
+    <div class="ref">
+      <h3>Elio's page, <b>measured</b></h3>
+      <div class="tbl" role="table">
+        <span role="columnheader"></span><span role="columnheader">Average</span><span role="columnheader">Over 50 ms</span><span role="columnheader">Longest</span>
+        <span class="row">First pass</span><b>53.68 fps</b><b class="hot">9</b><b class="hot">283.4 ms</b>
+        <span class="row">Return pass</span><b>59.42 fps</b><b>1</b><b>133.4 ms</b>
+      </div>
+      <p>A 12 s scroll each way at 1440 × 900, on one Mac.</p>
+    </div>
+    <span class="tag tr">Live, <b>this demo</b></span>
+  </div>
+  <div class="bar">
+    <button class="chip" id="heavyBtn" aria-pressed="false">Add a heavy task</button>
+    <button class="chip" id="playBtn" aria-pressed="false">Pause</button>
+    <span class="sep"></span>
+    <div class="reads" aria-live="off">
+      <span class="read">Average <b id="fps">0</b> fps</span>
+      <span class="read">Longest gap <b id="gap">0</b> ms</span>
+      <span class="read">Over 50 ms <b id="over">0</b></span>
+    </div>
+  </div>
+</main>
+
+<script src="demo.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), canvas = $('c'), ctx = canvas.getContext('2d');
+  const GOLD = '#ffbe3b', BREEZE = '#a9ceff', PO20 = '#e2661c', INK = '#ebe7de';
+  const WINDOW = 4000;        // ms of history in the graph and the readouts
+  const LAP = 4.2;            // seconds for one lap of the dot
+
+  let W = 0, H = 0, dpr = 1, L = {}, still = null;
+  let playing = !Demo.reduced, heavy = false;
+  let clock = 0, lastT = 0, lastHeavy = 0;
+  const frames = [];          // { t, ms } for each frame, newest last
+  const grains = [];          // the dot's trail
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  // ---------- layout: the eclipse on top, the graph underneath ----------
+  function layout() {
+    ({ w: W, h: H, dpr } = Demo.fit(canvas));
+    const phone = W < 560;
+    const refBox = stage.querySelector('.ref').getBoundingClientRect(), sb = stage.getBoundingClientRect();
+    const top = phone ? refBox.bottom - sb.top + 8 : 0;
+    const animBottom = H * (phone ? 0.6 : 0.58);
+    const gTop = H * (phone ? 0.65 : 0.64), gBottom = H - (phone ? 18 : 26);
+    const R = Math.min(W * (phone ? 0.25 : 0.2), (animBottom - top) * 0.36);
+    L = { phone, cx: W * (phone ? 0.5 : 0.58), cy: top + (animBottom - top) * 0.52, R,
+      gx: phone ? 14 : 26, gw: W - (phone ? 28 : 52), gy: gTop, gh: gBottom - gTop };
+    paintStill();
+    draw();
+  }
+
+  // The eclipse never changes, so it is painted once per size into its own canvas.
+  function paintStill() {
+    still = document.createElement('canvas');
+    still.width = Math.round(W * dpr); still.height = Math.round(H * dpr);
+    const g = still.getContext('2d');
+    g.scale(dpr, dpr);
+    const { cx, cy, R } = L;
+    const glow = (x, y, r, rgb, a) => {
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    };
+    glow(cx - R * 0.42, cy - R * 0.42, R * 1.9, '255,178,72', 0.34);
+    glow(cx + R * 0.45, cy + R * 0.45, R * 1.8, '169,206,255', 0.22);
+    // grains in the corona, warm at the top left and cool at the bottom right
+    let s = 17; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1400; i++) {
+      const a = r() * Math.PI * 2, d = R * (1.01 + Math.pow(r(), 2.4) * 0.75);
+      const warm = 0.5 + 0.5 * Math.cos(a - Math.PI * 1.25);
+      g.fillStyle = warm > 0.5 ? `rgba(255,${190 + r() * 40},${120 + r() * 60},${0.15 + 0.55 * r() * warm})` : `rgba(200,220,255,${0.1 + 0.4 * r() * (1 - warm)})`;
+      const z = 0.5 + r() * 1.1;
+      g.fillRect(cx + Math.cos(a) * d, cy + Math.sin(a) * d, z, z);
+    }
+    // the dark disc and its bright edge
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = '#0b0c0e'; g.fill();
+    const rim = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    rim.addColorStop(0, 'rgba(255,214,150,.95)'); rim.addColorStop(0.5, 'rgba(255,190,59,.25)'); rim.addColorStop(1, 'rgba(201,225,255,.85)');
+    g.save(); g.shadowColor = 'rgba(255,190,100,.6)'; g.shadowBlur = 14;
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.strokeStyle = rim; g.lineWidth = 1.6; g.stroke(); g.restore();
+  }
+
+  // ---------- the graph scale: square root of the time, up to 150 ms ----------
+  const MAXMS = 150;
+  const yOf = ms => L.gy + L.gh - Math.sqrt(Math.min(ms, MAXMS) / MAXMS) * L.gh;
+
+  function draw() {
+    if (!still) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(still, 0, 0, W, H);
+    const { cx, cy, R } = L;
+
+    // trail grains
+    for (const p of grains) {
+      const a = Math.max(0, 1 - p.age / p.life);
+      ctx.fillStyle = `rgba(255,${200 + p.tint * 40},${110 + p.tint * 80},${a * 0.9})`;
+      ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
+    }
+    // the dot
+    const ang = -Math.PI * 0.75 + clock / LAP * Math.PI * 2;
+    const dx = cx + Math.cos(ang) * R, dy = cy + Math.sin(ang) * R;
+    const halo = ctx.createRadialGradient(dx, dy, 0, dx, dy, 18);
+    halo.addColorStop(0, 'rgba(255,190,59,.55)'); halo.addColorStop(1, 'rgba(255,190,59,0)');
+    ctx.fillStyle = halo; ctx.fillRect(dx - 18, dy - 18, 36, 36);
+    ctx.beginPath(); ctx.arc(dx, dy, L.phone ? 4.5 : 5.5, 0, Math.PI * 2); ctx.fillStyle = GOLD; ctx.fill();
+
+    // graph: rules first
+    const { gx, gw, gy, gh } = L;
+    ctx.font = `400 ${L.phone ? 10 : 11}px "Syne Mono", ui-monospace, Menlo, monospace`;
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(185,180,170,.9)';
+    ctx.fillText('TIME BETWEEN FRAMES', gx, gy - 10);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(142,138,129,.9)';
+    ctx.fillText(`LAST ${WINDOW / 1000} S`, gx + gw, gy - 10);
+    ctx.textAlign = 'left';
+    const rule = (ms, color, dash, label, labelColor) => {
+      const y = Math.round(yOf(ms)) + 0.5;
+      ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); ctx.setLineDash([]);
+      if (label) { ctx.fillStyle = labelColor; ctx.fillText(label, gx + 2, y - 4); }
+    };
+    rule(0, 'rgba(235,231,222,.16)', [], null);
+    rule(100, 'rgba(235,231,222,.06)', [], '100 MS', 'rgba(142,138,129,.7)');
+    rule(50, 'rgba(226,102,28,.75)', [4, 4], '50 MS  YOU FEEL THIS', PO20);
+    rule(16.7, 'rgba(255,190,59,.7)', [4, 4], '16.7 MS  60 FPS', GOLD);
+
+    // one bar per frame, newest on the right
+    const now = frames.length ? frames[frames.length - 1].t : 0;
+    const bw = L.phone ? 1 : 1.5;
+    for (const f of frames) {
+      const x = gx + gw - (now - f.t) / WINDOW * gw;
+      if (x < gx) continue;
+      const y = yOf(f.ms);
+      ctx.fillStyle = f.ms > 50 ? PO20 : f.ms > 20 ? GOLD : 'rgba(235,231,222,.34)';
+      ctx.fillRect(x - bw, y, bw, gy + gh - y);
+    }
+  }
+
+  // ---------- readouts, a few times a second ----------
+  let readAt = 0;
+  function readouts() {
+    if (frames.length < 2) return;
+    const span = frames[frames.length - 1].t - frames[0].t;
+    const n = frames.length - 1;
+    let longest = 0, over = 0;
+    for (let i = 1; i < frames.length; i++) { longest = Math.max(longest, frames[i].ms); if (frames[i].ms > 50) over++; }
+    $('fps').textContent = span > 0 ? (n / span * 1000).toFixed(0) : '0';
+    $('gap').textContent = longest.toFixed(0);
+    $('over').textContent = over;
+  }
+
+  // ---------- the loop ----------
+  Demo.loop((dt, t) => {
+    if (!playing) { lastT = 0; return; }
+    const ms = t * 1000;
+    if (lastT) {
+      const gap = ms - lastT;
+      if (gap > 1000) { frames.length = 0; grains.length = 0; }   // the demo was off screen, start the history again
+      else {
+        frames.push({ t: ms, ms: gap });
+        clock += gap / 1000;                                        // real time, so a late frame makes the dot jump
+      }
+    }
+    lastT = ms;
+    while (frames.length && ms - frames[0].t > WINDOW) frames.shift();
+
+    // grains left behind by the dot, one small puff per frame
+    const ang = -Math.PI * 0.75 + clock / LAP * Math.PI * 2;
+    for (let i = 0; i < 3; i++) {
+      const out = 1 + (rnd() - 0.3) * 0.05;
+      grains.push({ x: L.cx + Math.cos(ang) * L.R * out, y: L.cy + Math.sin(ang) * L.R * out, vx: (rnd() - 0.5) * 6, vy: (rnd() - 0.5) * 6,
+        age: 0, life: 1.4 + rnd() * 0.8, s: 1 + rnd() * 1.7, tint: rnd() });
+    }
+    const step = Math.min(dt, 0.05);
+    for (const p of grains) { p.age += step; p.x += p.vx * step; p.y += p.vy * step; }
+    while (grains.length && grains[0].age > grains[0].life) grains.shift();
+
+    draw();
+    if (ms - readAt > 250) { readAt = ms; readouts(); }
+
+    // the heavy task: hold the main thread for about 120 ms, once every 1.2 s
+    if (heavy && ms - lastHeavy > 1200) {
+      lastHeavy = ms;
+      const end = performance.now() + 120;
+      while (performance.now() < end) { /* busy, like a big script */ }
+    }
+  });
+
+  // ---------- controls ----------
+  function setPlaying(on) {
+    playing = on;
+    $('playBtn').textContent = on ? 'Pause' : 'Play';
+    $('playBtn').setAttribute('aria-pressed', String(!on));
+  }
+  $('playBtn').addEventListener('click', () => setPlaying(!playing));
+  $('heavyBtn').addEventListener('click', () => {
+    heavy = !heavy;
+    $('heavyBtn').setAttribute('aria-pressed', String(heavy));
+    lastHeavy = performance.now() - 600;   // the first one lands a moment after the press
+    if (heavy && !playing) setPlaying(true);
+  });
+
+  setPlaying(playing);
+  new ResizeObserver(layout).observe(stage);
+  document.fonts.ready.then(() => { layout(); window.frameReady = true; });
+})();
+</script>
+</body>
+</html>

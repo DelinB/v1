@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particle dissolve, Elio cheat sheet</title>
+<!--
+  PARTICLE DISSOLVE
+
+  What it shows: one project breaking up like dry paint while the next one comes in. The orange of
+  Maison Verre gives way to the sea green of Fieldnotes, so you know you are moving to a new project.
+
+  How it works:
+  1. Both cards are painted on hidden canvases and read back with getImageData, so every pixel's
+     colour is known.
+  2. Every pixel gets a threshold: mostly how far across the card it is, plus noise for a ragged
+     dry brush edge, plus a little per pixel speckle. (buildField)
+  3. One number, the front, moves from 0 to 1. Pixels whose threshold the front has passed leave card A.
+     A short while later card B appears there. (compose)
+  4. At the edge, grains break off. Each grain takes the colour of the exact pixel it leaves, drifts
+     off and fades. Grains of card B fly in from the left and land on their own pixel. Everything is
+     worked out from the front, so you can scrub back and forth. (grains)
+  5. The caption bug: the grains behind the caption were dimmed so it could be read. The caption
+     faded out, the dimming stayed, and a dark rectangle travelled with the next project.
+     The fix is to fade the dimming and the caption together.
+  Note: getImageData needs the images served over http (a local server), not opened as a file.
+-->
+<link rel="stylesheet" href="demo.css">
+<style>
+  main { max-width: 1100px; margin: 0 auto; }
+  html.solo body { overflow: auto; min-height: 100vh; display: flex; align-items: center; padding: clamp(14px, 4vw, 48px) clamp(12px, 3vw, 32px); }
+  html.solo main { width: 100%; }
+  /* sideways drags scrub, a vertical swipe still scrolls the sheet */
+  #stage { touch-action: pan-y; cursor: ew-resize; }
+  .pair { display: inline-flex; gap: 6px; }
+  #warn { display: none; top: 34px; color: var(--gold); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <canvas aria-label="The Maison Verre card breaking into grains while the Fieldnotes card comes in"></canvas>
+    <span class="tag tl">Front <b id="front">0%</b></span>
+    <span class="tag tl" id="warn">Serve over http to sample the prints</span>
+    <span class="tag tr" id="modeTag">Dim fades with the caption</span>
+    <span class="hint">Drag sideways or scroll</span>
+  </div>
+  <div class="bar">
+    <label class="field"><span>Scrub</span><input class="range" id="scrub" type="range" min="0" max="1000" value="0" aria-label="Dissolve progress"></label>
+    <button class="chip" id="play" type="button">Play</button>
+    <span class="pair">
+      <button class="chip" id="bug" type="button" aria-pressed="false">The caption bug</button>
+      <button class="chip" id="fixed" type="button" aria-pressed="true">Fixed</button>
+    </span>
+  </div>
+</main>
+<script src="demo.js"></script>
+<script>
+(() => {
+  if (top === self) document.documentElement.classList.add('solo');
+  const WORKS = [
+    { name: 'Maison Verre', num: '01', code: 'PO20', pname: 'Cadmium orange', pig: [226, 102, 28], img: 'print-verre' },
+    { name: 'Fieldnotes', num: '02', code: 'PG7', pname: 'Phthalo green', pig: [14, 94, 80], img: 'print-fieldnotes' },
+  ];
+  const stage = document.getElementById('stage'), cv = stage.querySelector('canvas'), ctx = cv.getContext('2d');
+  const slider = document.getElementById('scrub');
+  const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+  const smooth = (a, b, v) => { const x = clamp((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const inOut = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  Demo.hint(stage.querySelector('.hint'), stage);
+
+  // the front's timing, in threshold units
+  const GAP = .1;      // how long after card A leaves a spot before card B arrives there
+  const BAND_A = .22;  // how long a loose grain of A lives
+  const BAND_B = .2;   // how long a grain of B travels before it lands
+  const RIM = .012;    // a thin darker lip on the paint that is about to break
+  const DIM = .62;     // how much the area behind the caption is dimmed
+
+  // ---- textures made once ----
+  const grainTile = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'), im = g.createImageData(160, 160), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const r = Math.random();
+      if (r < .25) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 8 + Math.random() * 12; }
+      else if (r < .55) { d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = 16 + Math.random() * 26; } }
+    g.putImageData(im, 0, 0); return c;
+  })();
+  let seed = 1;
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const lat = new Float32Array(4096); seed = 9; for (let i = 0; i < 4096; i++) lat[i] = rnd();
+  const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = lat[(yi & 63) * 64 + (xi & 63)], b = lat[(yi & 63) * 64 + ((xi + 1) & 63)], c2 = lat[((yi + 1) & 63) * 64 + (xi & 63)], e = lat[((yi + 1) & 63) * 64 + ((xi + 1) & 63)];
+    return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + e) * u * v; };
+  const fbm = (x, y) => { let n = 0, a = .5; for (let o = 0; o < 4; o++) { n += vn(x + o * 5.3, y - o * 2.9) * a; x *= 2.03; y *= 2.03; a *= .5; } return n; };
+  const smoke = (() => {
+    const w = 240, h = 150, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const wx = x + 20 * vn(x / 50, y / 50), wy = y + 20 * vn(x / 50 + 9, y / 50 + 4);
+      const n = fbm(wx / 34, wy / 34) * 1.07, a = Math.max(0, (n - .46) / .3), i = (y * w + x) * 4;
+      d[i] = 232; d[i + 1] = 224; d[i + 2] = 210; d[i + 3] = Math.min(255, a * a * 220);
+    }
+    g.putImageData(im, 0, 0); return c;
+  })();
+
+  const imgs = WORKS.map(w => { const im = new Image(); im.src = `../media/${w.img}.webp`; return im; });
+
+  // ---- a card: the print on a wash of its pigment, painted at device resolution ----
+  function paintCard(work, img, w, h, dpr, withPrint) {
+    const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const g = c.getContext('2d'); g.scale(dpr, dpr);
+    const r = Math.min(14, w * .03);
+    g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.closePath(); g.clip();
+    const light = mix(work.pig, [244, 237, 226], .56), deep = mix(work.pig, [0, 0, 0], .38);
+    const wide = w > h * 1.1, px = w * (wide ? .62 : .5), py = h * (wide ? .5 : .4);
+    const wash = g.createRadialGradient(px, py, 0, px, py, Math.max(w, h) * .78);
+    wash.addColorStop(0, `rgb(${light})`); wash.addColorStop(.45, `rgb(${work.pig})`); wash.addColorStop(1, `rgb(${deep})`);
+    g.fillStyle = wash; g.fillRect(0, 0, w, h);
+    // paper tooth
+    seed = work.num * 31;
+    for (let i = 0; i < w * h / 26; i++) { g.fillStyle = rnd() < .5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.06)'; g.fillRect(rnd() * w, rnd() * h, 1.2, 1.2); }
+    if (withPrint && img.naturalWidth) {
+      const bh = h * (wide ? .8 : .56), bw = w * (wide ? .5 : .7), k = Math.min(bw / img.naturalWidth, bh / img.naturalHeight);
+      const iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+      g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 24; g.shadowOffsetY = 14;
+      g.drawImage(img, px - iw / 2, py - ih / 2, iw, ih); g.restore();
+    }
+    g.font = '400 10px "Syne Mono", monospace'; if ('letterSpacing' in g) g.letterSpacing = '1.4px';
+    g.fillStyle = 'rgba(235,231,222,.8)';
+    g.fillText(work.name.toUpperCase(), 18, 26);
+    g.textAlign = 'right'; g.fillText(`${work.code}  ${work.num} / 05`, w - 18, 26);
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; g.strokeRect(.5, .5, w - 1, h - 1);
+    return c;
+  }
+
+  // ---- layout, pixel buffers and grains ----
+  let W = 0, H = 0, DPR = 1, card = null, ready = false, phone = false;
+  let cardCv, cardCx, outImg, out32, A32, Ad32, B32, thr, N = 0;
+  let gx, gy, gf, gr1, gr2, gph, colA, colB, hasA, hasB;
+  let pattern = null, lastT = null;
+
+  function build() {
+    const f = Demo.fit(cv); W = f.w; H = f.h; DPR = cv.width / W;
+    phone = W < 560;
+    card = phone ? { w: W * .86, h: H * .74 } : { w: W * .56, h: H * .74 };
+    card.x = (W - card.w) / 2; card.y = phone ? H * .07 : H * .1;
+    const dw = Math.round(card.w * DPR), dh = Math.round(card.h * DPR), n = dw * dh;
+    let a, b, tainted = false;
+    try {
+      a = paintCard(WORKS[0], imgs[0], card.w, card.h, DPR, true).getContext('2d').getImageData(0, 0, dw, dh);
+      b = paintCard(WORKS[1], imgs[1], card.w, card.h, DPR, true).getContext('2d').getImageData(0, 0, dw, dh);
+    } catch (e) {
+      // opened as a file: the prints taint the canvas, so paint the cards without them
+      tainted = true;
+      a = paintCard(WORKS[0], imgs[0], card.w, card.h, DPR, false).getContext('2d').getImageData(0, 0, dw, dh);
+      b = paintCard(WORKS[1], imgs[1], card.w, card.h, DPR, false).getContext('2d').getImageData(0, 0, dw, dh);
+    }
+    document.getElementById('warn').style.display = tainted ? 'block' : 'none';
+    A32 = new Uint32Array(a.data.buffer); B32 = new Uint32Array(b.data.buffer);
+    // the same card a shade darker, for the lip of paint about to break
+    const ad = new Uint8ClampedArray(a.data); for (let i = 0; i < ad.length; i += 4) { ad[i] *= .72; ad[i + 1] *= .72; ad[i + 2] *= .72; }
+    Ad32 = new Uint32Array(ad.buffer);
+    cardCv = document.createElement('canvas'); cardCv.width = dw; cardCv.height = dh; cardCx = cardCv.getContext('2d');
+    outImg = cardCx.createImageData(dw, dh); out32 = new Uint32Array(outImg.data.buffer);
+    buildField(dw, dh);
+    buildGrains(a.data, b.data, dw, dh);
+    pattern = ctx.createPattern(grainTile, 'repeat');
+    lastT = null; ready = true;
+  }
+
+  // every pixel's threshold: across the card, plus a ragged noise edge, plus speckle
+  function buildField(dw, dh) {
+    const cw = Math.ceil(card.w), ch = Math.ceil(card.h), coarse = new Float32Array(cw * ch);
+    const sc = card.w / 2.8;
+    let lo = 1e9, hi = -1e9;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const v = .74 * (x / cw) + .06 * (y / ch) + .34 * fbm(x / sc, y / sc);
+      coarse[y * cw + x] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+    }
+    thr = new Float32Array(dw * dh);
+    seed = 4;
+    for (let y = 0; y < dh; y++) { const cy = Math.min(ch - 1, (y / DPR) | 0);
+      for (let x = 0; x < dw; x++) { const v = (coarse[cy * cw + Math.min(cw - 1, (x / DPR) | 0)] - lo) / (hi - lo);
+        thr[y * dw + x] = v + (rnd() - .5) * .06; } }
+  }
+
+  function buildGrains(ad, bd, dw, dh) {
+    const want = phone ? 3800 : 7000, step = Math.sqrt(card.w * card.h / want);
+    const list = [];
+    seed = 21;
+    for (let y = 0; y < card.h; y += step) for (let x = 0; x < card.w; x += step) {
+      const jx = x + rnd() * step, jy = y + rnd() * step;
+      const i = Math.min(dh - 1, (jy * DPR) | 0) * dw + Math.min(dw - 1, (jx * DPR) | 0);
+      if (ad[i * 4 + 3] < 10 && bd[i * 4 + 3] < 10) continue;
+      list.push([jx, jy, i]);
+    }
+    N = list.length;
+    gx = new Float32Array(N); gy = new Float32Array(N); gf = new Float32Array(N); gr1 = new Float32Array(N); gr2 = new Float32Array(N); gph = new Float32Array(N);
+    hasA = new Uint8Array(N); hasB = new Uint8Array(N); colA = new Array(N); colB = new Array(N);
+    list.forEach(([x, y, i], k) => {
+      gx[k] = card.x + x; gy[k] = card.y + y; gf[k] = thr[i]; gr1[k] = rnd(); gr2[k] = rnd(); gph[k] = rnd() * 6.283;
+      hasA[k] = ad[i * 4 + 3] > 10; hasB[k] = bd[i * 4 + 3] > 10;
+      // each grain keeps the colour of the pixel it belongs to, lifted a touch so it reads on the dark
+      colA[k] = `rgb(${Math.min(255, ad[i * 4] * 1.12) | 0},${Math.min(255, ad[i * 4 + 1] * 1.12) | 0},${Math.min(255, ad[i * 4 + 2] * 1.12) | 0})`;
+      colB[k] = `rgb(${Math.min(255, bd[i * 4] * 1.15) | 0},${Math.min(255, bd[i * 4 + 1] * 1.15) | 0},${Math.min(255, bd[i * 4 + 2] * 1.15) | 0})`;
+    });
+  }
+
+  // the card pixels for one position of the front
+  function compose(T) {
+    const Tb = T - GAP, Tr = T + RIM, n = thr.length;
+    for (let i = 0; i < n; i++) { const v = thr[i]; out32[i] = v > T ? (v < Tr ? Ad32[i] : A32[i]) : v < Tb ? B32[i] : 0; }
+    cardCx.putImageData(outImg, 0, 0);
+  }
+
+  // ---- state ----
+  let prog = 0, target = 0, bug = false, playing = false, playFrom = 0, playTo = 1, playT = 0;
+  const frontOf = p => -.04 + p * (1 + GAP + .08);
+
+  function caption(c, w, alpha) {
+    if (alpha <= .001) return;
+    const x = card.x + (phone ? 18 : 26), base = card.y + card.h - (phone ? 22 : 30);
+    const fs = phone ? 26 : Math.min(40, W * .036);
+    c.globalAlpha = alpha;
+    c.font = `400 ${phone ? 10 : 11}px "Syne Mono", monospace`; if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+    c.fillStyle = `rgb(${w.pig})`; c.beginPath(); c.arc(x + 4, base - 4, 4, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(235,231,222,.7)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = '#b9b4aa'; c.fillText(`${w.code} ${w.pname.toUpperCase()}`, x + 16, base);
+    c.font = `500 ${fs}px Syne, Arial, sans-serif`; if ('letterSpacing' in c) c.letterSpacing = (-.045 * fs).toFixed(2) + 'px';
+    c.fillStyle = '#ebe7de'; c.fillText(w.name, x, base - fs * .62);
+    const nw = c.measureText(w.name).width; c.fillStyle = '#ffbe3b'; c.fillText('.', x + nw, base - fs * .62);
+    c.font = `400 ${phone ? 10 : 11}px "Syne Mono", monospace`; if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+    c.fillStyle = '#ffbe3b'; c.fillText(`${w.num} / 05`, x, base - fs * 1.72);
+    c.globalAlpha = 1;
+  }
+  const captionBox = () => {
+    const fs = phone ? 26 : Math.min(40, W * .036), pad = phone ? 10 : 14;
+    const x = card.x + (phone ? 18 : 26) - pad, base = card.y + card.h - (phone ? 22 : 30);
+    const top = base - fs * 1.72 - 12 - pad;
+    return [x, top, (phone ? 210 : Math.max(250, fs * 7)) + pad * 2, base - top + pad];
+  };
+
+  function draw(now) {
+    const c = ctx;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.fillStyle = '#111315'; c.fillRect(0, 0, W, H);
+    const st = Demo.reduced ? 0 : now;
+    c.globalAlpha = .12;
+    c.drawImage(smoke, -W * .25 + Math.sin(st * .04) * W * .08, -H * .2 + Math.cos(st * .035) * H * .06, W * 1.5, H * 1.4);
+    c.globalAlpha = 1;
+    const T = frontOf(prog);
+    if (T !== lastT) { compose(T); lastT = T; }
+    c.drawImage(cardCv, card.x, card.y, card.w, card.h);
+
+    // loose grains of A: they break off as the front passes, drift right and fade
+    const s = W / 1100 + .4, wob = Demo.reduced ? 0 : 1;
+    for (let k = 0; k < N; k++) {
+      if (!hasA[k]) continue;
+      const u = (T - gf[k]) / BAND_A; if (u <= 0 || u >= 1) continue;
+      // slow to leave at first, so the gap fills with loose grains, then carried off by the air
+      const e = Math.pow(u, 1.5);
+      const x = gx[k] + (40 + 230 * gr1[k]) * e * s + wob * Math.sin(now * 1.3 + gph[k]) * 4 * u;
+      const y = gy[k] - (24 + 90 * gr2[k]) * u * s + Math.sin(u * 6.283 + gph[k]) * 10 * u + wob * Math.cos(now * 1.1 + gph[k]) * 3 * u;
+      const z = (1.3 + 1.6 * gr2[k]) * (1 - .45 * u);
+      c.globalAlpha = Math.pow(1 - u, 1.3) * (.55 + .45 * gr1[k]);
+      c.fillStyle = colA[k]; c.fillRect(x - z / 2, y - z / 2, z, z);
+    }
+    // grains of B: they travel in from the left and land on their own pixel
+    const Tb = T - GAP;
+    for (let k = 0; k < N; k++) {
+      if (!hasB[k]) continue;
+      const v = (gf[k] - Tb) / BAND_B; if (v <= 0 || v >= 1) continue;
+      const e = Math.pow(v, 2.4);
+      const x = gx[k] - (90 + 330 * gr2[k]) * e * s + wob * Math.sin(now * 1.2 + gph[k]) * 3 * v;
+      const y = gy[k] + (gr1[k] - .5) * 150 * e * s + Math.sin(v * 5 + gph[k]) * 14 * v;
+      const z = 1.2 + 1.5 * gr1[k];
+      c.globalAlpha = (1 - Math.pow(v, 1.6)) * (.6 + .4 * gr2[k]);
+      c.fillStyle = colB[k]; c.fillRect(x - z / 2, y - z / 2, z, z);
+    }
+    c.globalAlpha = 1;
+
+    // the caption, and the dimmed area that sits behind it
+    const capA = 1 - smooth(.08, .3, prog), capB = smooth(.8, .97, prog), cap = Math.max(capA, capB);
+    const dim = bug ? DIM : DIM * cap;
+    const [bx, by, bw, bh] = captionBox();
+    if (dim > .002) { c.fillStyle = `rgba(9,10,11,${dim})`; c.fillRect(bx, by, bw, bh); }
+    caption(c, WORKS[0], capA);
+    caption(c, WORKS[1], capB);
+    if (bug && cap < .3) {
+      const k = 1 - cap / .3;
+      c.globalAlpha = k; c.setLineDash([4, 4]); c.strokeStyle = 'rgba(255,190,59,.9)'; c.lineWidth = 1;
+      c.strokeRect(bx + .5, by + .5, bw - 1, bh - 1); c.setLineDash([]);
+      c.font = '400 10px "Syne Mono", monospace'; if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+      c.fillStyle = '#ffbe3b'; c.fillText('NO CAPTION, STILL DIMMED', bx, by - 8);
+      c.globalAlpha = 1;
+    }
+
+    // film grain
+    c.globalAlpha = .6;
+    const ox = (Demo.reduced ? 0 : Math.random() * 160) | 0, oy = (Demo.reduced ? 0 : Math.random() * 160) | 0;
+    c.save(); c.translate(-ox, -oy); c.fillStyle = pattern; c.fillRect(ox, oy, W, H); c.restore();
+    c.globalAlpha = 1;
+  }
+
+  // ---- input: wheel, drag, slider, play ----
+  const stopPlay = () => { playing = false; };
+  stage.addEventListener('wheel', e => {
+    const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, d = raw * (e.deltaMode === 1 ? 32 : 1);
+    if (!((d > 0 && target < 1) || (d < 0 && target > 0))) return;
+    e.preventDefault(); stopPlay(); target = clamp(target + d / 1300);
+  }, { passive: false });
+  Demo.pointer(stage, (st, e) => {
+    if (!e || e.type !== 'pointermove' || !st.down) return;
+    stopPlay(); target = clamp(target + st.dx / (W * .75));
+  });
+  slider.addEventListener('input', () => { stopPlay(); target = prog = slider.value / 1000; });
+  const playBtn = document.getElementById('play');
+  playBtn.addEventListener('click', () => {
+    playFrom = prog; playTo = prog < .5 ? 1 : 0; playT = 0;
+    if (Demo.reduced) { prog = target = playTo; return; }
+    playing = true;
+  });
+  const bugBtn = document.getElementById('bug'), fixBtn = document.getElementById('fixed'), modeTag = document.getElementById('modeTag');
+  const setBug = on => { bug = on; bugBtn.setAttribute('aria-pressed', on); fixBtn.setAttribute('aria-pressed', !on); modeTag.textContent = on ? 'Dim stays after the caption' : 'Dim fades with the caption'; };
+  bugBtn.addEventListener('click', () => setBug(true));
+  fixBtn.addEventListener('click', () => setBug(false));
+
+  const frontEl = document.getElementById('front');
+  let shown = -1;
+  Demo.loop((dt, now) => {
+    if (!ready) return;
+    if (playing) { playT += dt; const u = clamp(playT / 3.2); prog = target = playFrom + (playTo - playFrom) * inOut(u); if (u >= 1) playing = false; }
+    else if (Demo.reduced) prog = target;
+    else { prog += (target - prog) * (1 - Math.exp(-dt * 8)); if (Math.abs(target - prog) < .0004) prog = target; }
+    draw(now);
+    const v = Math.round(prog * 1000);
+    if (v !== shown) { shown = v; frontEl.textContent = Math.round(prog * 100) + '%'; if (document.activeElement !== slider) slider.value = v; }
+    playBtn.textContent = playing ? 'Playing' : prog < .5 ? 'Play' : 'Play back';
+  });
+
+  const start = () => {
+    build();
+    let t0 = 0, size = stage.clientWidth + 'x' + stage.clientHeight;
+    new ResizeObserver(() => { const now = stage.clientWidth + 'x' + stage.clientHeight; if (now === size) return; size = now; clearTimeout(t0); t0 = setTimeout(build, 60); }).observe(stage);
+  };
+  Promise.all([...imgs.map(im => im.decode().catch(() => {})), document.fonts.load('500 40px Syne'), document.fonts.load('400 11px "Syne Mono"')]).then(start, start);
+  // a handle for testing from the console: __dissolve.set(.5), __dissolve.bug(true)
+  window.__dissolve = { set: v => { target = prog = clamp(v); }, bug: setBug };
+})();
+</script>
+</body>
+</html>
