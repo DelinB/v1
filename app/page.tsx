@@ -11,6 +11,8 @@ const projects = [
   { name: "Mistral", type: "Installation", pigment: "PB35 Cerulean", color: "#2a73b0", image: "/media/prints/orbital.png", copy: "A room in Marseille where wind becomes threads of blue light crossing three walls." },
 ];
 
+const assetPath = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${path}`;
+
 function Arrow() { return <span aria-hidden="true" className="text-xl transition-transform group-hover:translate-x-1">↗</span>; }
 
 export default function Home() {
@@ -50,7 +52,7 @@ export default function Home() {
             {projects.map((item, index) => <button key={item.name} onClick={() => setSelected(index)} className={`group flex items-center justify-between border-b border-white/15 py-5 text-left transition-colors ${index === selected ? "text-white" : "text-[#85847f] hover:text-white"}`}><span><span className="mb-1 block font-mono text-[10px] uppercase tracking-[.14em]" style={{ color: index === selected ? item.color : undefined }}>{item.pigment}</span><span className="font-display text-3xl md:text-4xl">{item.name}</span></span><Arrow /></button>)}
           </div>
           <article className="grid gap-6 md:grid-cols-[1.2fr_.8fr] md:items-end">
-            <div className="relative aspect-[1.15] overflow-hidden bg-[#ddd3c3]"><Image src={project.image} alt={`${project.name} project print`} fill sizes="(max-width: 768px) 100vw, 60vw" className="object-cover transition-transform duration-700 hover:scale-105" priority={selected === 0} /></div>
+            <div className="relative aspect-[1.15] overflow-hidden bg-[#ddd3c3]"><Image src={assetPath(project.image)} alt={`${project.name} project print`} fill sizes="(max-width: 768px) 100vw, 60vw" className="object-cover transition-transform duration-700 hover:scale-105" priority={selected === 0} /></div>
             <div className="pb-2"><p className="font-mono text-[11px] uppercase tracking-[.15em]" style={{ color: project.color }}>{project.type}</p><h3 className="font-display mt-4 text-5xl leading-[.9]">{project.name}</h3><p className="mt-6 leading-relaxed text-[#aba79e]">{project.copy}</p><button className="group mt-8 flex items-center gap-3 border-b border-[#aba79e] pb-2 font-mono text-xs uppercase tracking-[.12em]">Open case study <Arrow /></button></div>
           </article>
         </div>
