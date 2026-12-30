@@ -33,10 +33,19 @@ jobs:
         env:
           NEXT_PUBLIC_BASE_PATH: /v1
 
+      - name: Prepare combined deployment branch
+        run: |
+          rm -rf deploy
+          mkdir -p deploy
+          cp -R out/. deploy/
+          cp -R app public deploy/
+          cp package.json package-lock.json next-env.d.ts next.config.mjs postcss.config.mjs tsconfig.json vercel.json deploy/
+          touch deploy/.nojekyll
+
       - name: Publish static site to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
-          publish_dir: ./out
+          publish_dir: ./deploy
           force_orphan: true
